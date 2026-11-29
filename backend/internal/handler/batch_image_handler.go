@@ -93,7 +93,7 @@ func batchImageSubmitBindError(reqLog *zap.Logger, req *http.Request, err error)
 		failure := pkghttputil.DescribeRequestBodyReadFailure(req, err)
 		if failure.Kind == pkghttputil.RequestBodyReadErrorMaxBytes {
 			status, code, kind = http.StatusRequestEntityTooLarge, "BATCH_IMAGE_REQUEST_TOO_LARGE", "max_bytes"
-			message = buildBodyTooLargeMessage(failure.MaxBytesLimit) + "; use shared_reference_images for shared inputs, reduce image sizes, or split the batch into smaller tasks"
+			message = pkghttputil.BodyTooLargeMessage(failure.MaxBytesLimit) + "; use shared_reference_images for shared inputs, reduce image sizes, or split the batch into smaller tasks"
 			fields = append(fields, zap.Int64("limit_bytes", failure.MaxBytesLimit))
 		} else if failure.Kind != pkghttputil.RequestBodyReadErrorIO {
 			code, kind = "BATCH_IMAGE_REQUEST_READ_FAILED", failure.Kind
