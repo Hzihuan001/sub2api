@@ -62,7 +62,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sub2api_operator_test -d sub2api_operator_test"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sub2api_operator_test -d sub2api_operator_test"]
       interval: 5s
       timeout: 5s
       retries: 20

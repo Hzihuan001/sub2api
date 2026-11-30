@@ -1,5 +1,9 @@
 # Upstream upgrade PRs
 
+### 2026-11-30 — 0.2.26-custom.2 发布候选
+
+- 运行源码 `48fc2d589`，基于已合入 `custom/integration` 的 v0.2.26。候选制品已按 GHCR 摘要通过隔离 operator 和双站生图验收。生产基线、无迁移的核对结果及备用域名 TLS 状态见[发布准备记录](CUSTOM_RELEASE_0_2_26_CUSTOM2_20261130.md)。
+
 ### 2026-11-30 — upstream v0.2.26 已合入集成主线（未部署）
 
 - 官方 tag `v0.2.26`，commit `9494105c7`；候选分支 `upgrade/upstream-v0.2.26`，源码版本 `0.2.26-custom.1`。合并基于当前 `0.2.23-custom.4` 定制主线，原有定制模块及宿主接入保留。
