@@ -235,6 +235,7 @@ func ProvideAccountUsageService(
 	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
 	kiroTokenProvider *KiroTokenProvider,
+	opsService *OpsService,
 ) *AccountUsageService {
 	service := NewAccountUsageService(
 		accountRepo,
@@ -250,7 +251,11 @@ func ProvideAccountUsageService(
 		tlsFPProfileService,
 	)
 	service.agentIdentityWS = openAIGatewayService
-	return service.SetKiroTokenProvider(kiroTokenProvider)
+	service.SetKiroTokenProvider(kiroTokenProvider)
+	if opsService != nil {
+		service.opsMonitoring = opsService
+	}
+	return service
 }
 
 func ProvideAccountTestService(
@@ -754,6 +759,7 @@ func ProvideImageTaskService(store ImageTaskStore, settings *ImageStorageSetting
 		base = "./data"
 	}
 	local := NewLocalImageStorage(filepath.Join(base, "image-tasks"))
+	local.StartCleanupWorker(imageTaskCleanupInterval)
 	uploader := NewImageResultUploader(local, "", 0, nil)
 	tasks := NewImageTaskServiceWithResolver(store, settings.ResolverWithLocalFallback(uploader), defaultImageTaskTTL, defaultImageTaskExecutionTimeout)
 	tasks.SetLocalStorage(local)

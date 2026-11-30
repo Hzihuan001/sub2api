@@ -223,7 +223,7 @@ func (p *appManagedBatchImageProvider) generateOne(ctx context.Context, job *Bat
 	if ua := account.GetOpenAIUserAgent(); ua != "" {
 		req.Header.Set("User-Agent", ua)
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	resp, err := p.doManagedRequest(req, account)
 	if err != nil {
 		var dnsErr *net.DNSError

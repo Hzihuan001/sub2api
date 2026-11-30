@@ -1,5 +1,21 @@
 # Upstream upgrade PRs
 
+### 2026-11-30 — upstream v0.2.26 合并候选（未部署）
+
+- 官方 tag `v0.2.26`，commit `9494105c7`；候选分支 `upgrade/upstream-v0.2.26`，源码版本 `0.2.26-custom.1`。合并基于当前 `0.2.23-custom.4` 定制主线，原有定制模块及宿主接入保留。
+- 上游 `v0.2.23..v0.2.26` 的 `backend/migrations` 无新增、修改或删除；候选保留合并基线和定制迁移，本次无新增迁移。
+- 前端完整测试 450 文件/3,891 项、生产构建、类型/i18n 检查和定制隔离合同检查通过。Go `test ./... -count=1` 全量通过。Docker 候选镜像构建通过，隔离容器 `/setup/status` 与 `/` 返回 HTTP 200。golangci-lint 未安装。
+- 合并提交 `fc65d00bb` 已推送至远端分支 `upgrade/upstream-v0.2.26`，草稿 PR #7 指向 `custom/integration`。合并仍是未部署候选，主站和 L1 生产版本保持不变。镜像/本机容器检查不包含线上部署验收。
+
+### 2026-11-21 — 0.2.23-custom.4 生图任务和本地图片保留期已部署
+
+- 新完成的任务记录和工作台图片下载保留 1 小时，图片到期后由启动时扫描及每小时清理的 worker 删除。升级前任务保留其原有 `ExpiresAt`，本次未批量缩短既有任务的期限。
+- 实现位于 `backend/internal/service/image_task.go`、`image_task_local.go` 和 `backend/cmd/server/wire.go`。文件系统访问使用任务目录根句柄约束路径。主站和 L1 已部署版本 `0.2.23-custom.4`，digest `sha256:e9440f9e868ca25d939e9b868d91b7d023171a9f990486efd59a273a078eb54a`。全量 lint 的 38 条既存诊断与 `.2` 基线一致，增量 lint 无新增。 [功能日志](CUSTOM_FEATURE_LOG.md)；[生产发布记录](CUSTOM_RELEASE_0_2_23_CUSTOM4_20261121.md)
+
+### 2026-11-21 — 生图工作台界面已部署
+
+- 基线与远端 `custom/integration` 的 `6bfb19d29` 一致。工作台任务记录折叠位于 `ImageStudioView.vue` 和中英文 `imageStudio.ts`，已随 `0.2.23-custom.4` 部署到主站和 L1。 [功能日志](CUSTOM_FEATURE_LOG.md)；[生产发布记录](CUSTOM_RELEASE_0_2_23_CUSTOM4_20261121.md)
+
 ### 2026-11-21 — v0.2.23 定制增量发布
 
 - `0.2.23-custom.2` 运行提交 `95653e29d0adfa1313ad0840186b87e56286ae38`。同步图片转发的签名、暂存和账本逻辑集中在 `backend/internal/imagerelay` 与 `openai_image_relay` 服务文件。升级清单保护模块及关键宿主入口。
