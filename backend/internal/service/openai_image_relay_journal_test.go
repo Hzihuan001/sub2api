@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/imagerelay"
 	"github.com/stretchr/testify/require"
 )
@@ -188,4 +190,38 @@ func (l *imageRelayTestUsageLogs) Create(_ context.Context, usage *UsageLog) (bo
 	}
 	l.inserted = *usage
 	return true, nil
+}
+
+func TestImageRelayRuntimeRetriesStorageInitialization(t *testing.T) {
+	privateDir := t.TempDir()
+	resultsPath := filepath.Join(privateDir, "results")
+	require.NoError(t, os.WriteFile(resultsPath, nil, 0600))
+	gateway := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{
+		ImageRelay: config.ImageRelayConfig{
+			Role: "main", KeyID: "active", PrivateDir: privateDir,
+			SecretHex: "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+		},
+	}}}
+	gateway.imageRelayMaintenanceCancel = func() {}
+	gateway.imageRelayMaintenanceDone = make(chan struct{})
+	close(gateway.imageRelayMaintenanceDone)
+	t.Cleanup(func() { require.NoError(t, gateway.StopImageRelayMaintenance()) })
+
+	unavailable := gateway.imageRelayRuntime()
+	require.Error(t, unavailable.err)
+	require.Nil(t, unavailable.journal)
+
+	require.NoError(t, os.Remove(resultsPath))
+	require.Same(t, unavailable, gateway.imageRelayRuntime())
+	gateway.imageRelayRetryAt = time.Now().Add(-time.Second)
+
+	available := gateway.imageRelayRuntime()
+	require.NoError(t, available.err)
+	require.NotNil(t, available.journal)
+	require.NotNil(t, available.results)
+	require.Same(t, available, gateway.imageRelayRuntime())
+
+	require.NoError(t, gateway.StopImageRelayMaintenance())
+	require.NoError(t, gateway.StopImageRelayMaintenance())
+	require.Error(t, gateway.imageRelayRuntime().err)
 }

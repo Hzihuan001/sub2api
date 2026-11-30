@@ -197,9 +197,7 @@ func TestImageRelayL1SignsOnlyPairedRequestAfterRewrites(t *testing.T) {
 			Role: "l1", SourceSite: "l1", DestinationSite: "main", L1AccountID: 11, MainAPIKeyID: 22, MainOrigin: origin,
 		},
 	}}}
-	gateway.imageRelayOnce.Do(func() {
-		gateway.imageRelay = &imageRelayRuntime{contract: gateway.cfg.Gateway.ImageRelay, signer: signer, spool: spool}
-	})
+	gateway.imageRelay = &imageRelayRuntime{contract: gateway.cfg.Gateway.ImageRelay, signer: signer, spool: spool}
 	router := gin.New()
 	router.POST(path, func(c *gin.Context) {
 		for _, scenario := range []struct {

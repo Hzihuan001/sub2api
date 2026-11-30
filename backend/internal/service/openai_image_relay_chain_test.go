@@ -147,22 +147,20 @@ func TestImageRelayHTTPChain(t *testing.T) {
 			paired.MainOrigin = mainServer.URL
 			paired.PrivateDir = filepath.Join(t.TempDir(), "spool")
 			l1Gateway := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{ImageRelay: paired}}}
-			l1Gateway.imageRelayOnce.Do(func() {
-				key, err := imagerelay.NewSigner("active", map[string][]byte{"active": bytes.Repeat([]byte{0xa1}, 32)})
-				if err != nil {
-					t.Fatal(err)
+			key, err := imagerelay.NewSigner("active", map[string][]byte{"active": bytes.Repeat([]byte{0xa1}, 32)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			spool, err := imagerelay.NewSpool(paired.PrivateDir, 2, 256<<20, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := spool.Close(); err != nil {
+					t.Error(err)
 				}
-				spool, err := imagerelay.NewSpool(paired.PrivateDir, 2, 256<<20, 0)
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() {
-					if err := spool.Close(); err != nil {
-						t.Error(err)
-					}
-				})
-				l1Gateway.imageRelay = &imageRelayRuntime{contract: paired, signer: key, spool: spool}
 			})
+			l1Gateway.imageRelay = &imageRelayRuntime{contract: paired, signer: key, spool: spool}
 			l1Router := gin.New()
 			l1Router.POST(path, func(c *gin.Context) {
 				body, err := io.ReadAll(c.Request.Body)

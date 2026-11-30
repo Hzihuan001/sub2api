@@ -35,14 +35,23 @@ func (s *OpenAIGatewayService) startImageRelayMaintenance() {
 	s.imageRelayMaintenanceDone = make(chan struct{})
 	go func() {
 		defer close(s.imageRelayMaintenanceDone)
-		ticker := time.NewTicker(30 * time.Second)
-		defer ticker.Stop()
-		r := s.imageRelayRuntime()
-		if r.err != nil {
-			logger.LegacyPrintf("service.image_relay", "Persistent image relay storage unavailable: %v", r.err)
-			return
-		}
+		delay := time.NewTimer(0)
+		defer delay.Stop()
 		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-delay.C:
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			r := s.imageRelayRuntime()
+			if r.err != nil {
+				logger.LegacyPrintf("service.image_relay", "Persistent image relay storage unavailable: %v", r.err)
+				delay.Reset(imageRelayInitRetryDelay)
+				continue
+			}
 			attemptCtx, stop := context.WithTimeout(ctx, 20*time.Second)
 			_, err := s.RecoverImageRelaySettlements(attemptCtx, 8)
 			stop()
@@ -51,11 +60,7 @@ func (s *OpenAIGatewayService) startImageRelayMaintenance() {
 			}
 			_, _ = r.journal.Prune(time.Now())
 			_, _ = r.results.Prune(time.Now())
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
+			delay.Reset(30 * time.Second)
 		}
 	}()
 }
@@ -66,6 +71,12 @@ func (s *OpenAIGatewayService) StopImageRelayMaintenance() error {
 	}
 	s.imageRelayMaintenanceCancel()
 	<-s.imageRelayMaintenanceDone
+	s.imageRelayMu.Lock()
+	defer s.imageRelayMu.Unlock()
+	if s.imageRelayStopped {
+		return nil
+	}
+	s.imageRelayStopped = true
 	r := s.imageRelay
 	if r == nil {
 		return nil
@@ -81,38 +92,59 @@ func (s *OpenAIGatewayService) StopImageRelayMaintenance() error {
 }
 
 const (
-	imageRelaySpoolFiles = 18
-	imageRelayDiskFloor  = 8 << 30
-	imageRelayRetention  = 15 * time.Minute
+	imageRelaySpoolFiles     = 18
+	imageRelayDiskFloor      = 8 << 30
+	imageRelayRetention      = 15 * time.Minute
+	imageRelayInitRetryDelay = 5 * time.Second
 )
 
 func (s *OpenAIGatewayService) imageRelayRuntime() *imageRelayRuntime {
 	if s == nil || s.cfg == nil || s.cfg.Gateway.ImageRelay.Role == "" {
 		return nil
 	}
-	s.imageRelayOnce.Do(func() {
-		cfg := s.cfg.Gateway.ImageRelay
-		r := &imageRelayRuntime{contract: cfg}
-		s.imageRelay = r
-		secret, err := hex.DecodeString(cfg.SecretHex)
-		if err != nil || len(secret) != 32 {
-			r.err = errors.New("invalid image relay key")
-			return
-		}
-		r.signer, r.err = imagerelay.NewSigner(cfg.KeyID, map[string][]byte{cfg.KeyID: secret})
-		if r.err != nil {
-			return
-		}
-		r.journal, r.err = newImageRelayJournal(cfg.PrivateDir)
-		if r.err != nil {
-			return
-		}
-		maxResponseBytes := min(resolveUpstreamResponseReadLimit(s.cfg), int64(imagerelay.MaxResultBodyBytes))
-		const retainedFiles = 256
-		r.results, r.err = imagerelay.NewResultStore(filepath.Join(cfg.PrivateDir, "results"), retainedFiles,
-			(1<<30)+imageRelaySpoolFiles*(maxResponseBytes+(17<<10)), imageRelayDiskFloor, imageRelayRetention)
-	})
-	return s.imageRelay
+	s.imageRelayMu.Lock()
+	defer s.imageRelayMu.Unlock()
+
+	cfg := s.cfg.Gateway.ImageRelay
+	if s.imageRelayStopped {
+		return &imageRelayRuntime{contract: cfg, err: errors.New("image relay stopped")}
+	}
+	if s.imageRelay != nil && (s.imageRelay.err == nil || time.Now().Before(s.imageRelayRetryAt)) {
+		return s.imageRelay
+	}
+
+	r := s.openImageRelayRuntime(cfg)
+	s.imageRelay = r
+	if r.err != nil {
+		s.imageRelayRetryAt = time.Now().Add(imageRelayInitRetryDelay)
+	}
+	return r
+}
+
+func (s *OpenAIGatewayService) openImageRelayRuntime(cfg config.ImageRelayConfig) *imageRelayRuntime {
+	r := &imageRelayRuntime{contract: cfg}
+	secret, err := hex.DecodeString(cfg.SecretHex)
+	if err != nil || len(secret) != 32 {
+		r.err = errors.New("invalid image relay key")
+		return r
+	}
+	r.signer, r.err = imagerelay.NewSigner(cfg.KeyID, map[string][]byte{cfg.KeyID: secret})
+	if r.err != nil {
+		return r
+	}
+	r.journal, r.err = newImageRelayJournal(cfg.PrivateDir)
+	if r.err != nil {
+		return r
+	}
+	maxResponseBytes := min(resolveUpstreamResponseReadLimit(s.cfg), int64(imagerelay.MaxResultBodyBytes))
+	const retainedFiles = 256
+	r.results, r.err = imagerelay.NewResultStore(filepath.Join(cfg.PrivateDir, "results"), retainedFiles,
+		(1<<30)+imageRelaySpoolFiles*(maxResponseBytes+(17<<10)), imageRelayDiskFloor, imageRelayRetention)
+	if r.err != nil {
+		r.err = errors.Join(r.err, r.journal.Close())
+		r.journal = nil
+	}
+	return r
 }
 
 type imageRelayInboundKey struct{}

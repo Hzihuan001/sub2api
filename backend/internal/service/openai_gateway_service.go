@@ -484,7 +484,9 @@ type OpenAIGatewayService struct {
 	liveAttestationCipher SecretEncryptor
 
 	openaiWSPoolOnce               sync.Once
-	imageRelayOnce                 sync.Once
+	imageRelayMu                   sync.Mutex
+	imageRelayRetryAt              time.Time
+	imageRelayStopped              bool
 	imageRelay                     *imageRelayRuntime
 	imageRelayMaintenanceCancel    context.CancelFunc
 	imageRelayMaintenanceDone      chan struct{}

@@ -129,7 +129,7 @@ func newImageRelayJournal(privateDir string) (*imageRelayJournal, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	ctx, cancel := imageRelayJournalContext()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS image_relay_operations (
