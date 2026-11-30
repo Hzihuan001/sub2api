@@ -4,7 +4,7 @@
 | --- | --- |
 | 官方基线 | `v0.2.26` / `9494105c7`，已通过 PR #7 合入 `custom/integration` |
 | 候选运行源码 | `48fc2d58966f997da6bab99af39e424c7e6719c2` |
-| 候选镜像 | `ghcr.io/hzihuan001/sub2api@sha256:c50526adbeffc8ffaefa7f0df4a63fff1d0c6b262c45c4e341044925e7ff2377`，`linux/amd64` |
+| 正式镜像 | `ghcr.io/hzihuan001/sub2api:0.2.26-custom.2`，`linux/amd64`，发布与验收使用同一摘要 `sha256:c50526adbeffc8ffaefa7f0df4a63fff1d0c6b262c45c4e341044925e7ff2377` |
 | 当前生产和应用回滚镜像 | `0.2.23-custom.4`，`ghcr.io/hzihuan001/sub2api@sha256:e9440f9e868ca25d939e9b868d91b7d023171a9f990486efd59a273a078eb54a` |
 | 数据库迁移 | 对比当前生产源码，迁移文件无差异。生产预检账本为主站 342 条、L1 351 条 |
 
@@ -19,4 +19,5 @@
 
 - 主站 `ai.moshu.cloud` 与 L1 主域名 `api.tokenpulse.top` 的健康检查、首页、生图工作台、密钥和测智展示页面均返回 HTTP 200。两个应用容器均为 healthy，重启次数为 0。COS 处于停用状态。
 - L1 备用域名 `api.moshu.cloud` 经金盾 CDN 的公网 TLS 握手失败，VPS 和本地均复现。本地逐一探测了 DNS 返回的两个边缘节点，均未完成握手。使用同域名直连 OpenResty 源站，健康检查和工作台返回 200。备用入口恢复后需单独复验。
-- 正式切换前按发布手册为主站和 L1 创建并验证当次备份，核对待处理请求和图片任务已排空。主站依赖的入口排空范围包括 L1 转发。仅更新两个应用服务镜像，按摘要复核版本、健康、迁移账本及实际生图；应用回滚使用表内的旧摘要。 [发布手册](../deploy/CUSTOM_RELEASE_RUNBOOK.md#application-only-deployment-to-active-targets)
+- 主站和 L1 的部署前备份已完成，目录为 `/opt/sub2api-backups/v0.2.26-custom.2-20261130T095724Z`。两站 PostgreSQL dump、恢复清单、应用数据、Compose 和 OpenResty 配置已归档，14 个文件通过 SHA-256 复验。
+- 主站和 L1 主入口已具备切换条件，当前尚未切换。执行切换时按发布手册重新确认备份时效，排空待处理请求和图片任务，范围包括 L1 向主站的转发。按摘要切换两个应用后，复核版本、健康、迁移账本和真实生图。应用回滚使用表内的旧镜像。 [发布手册](../deploy/CUSTOM_RELEASE_RUNBOOK.md#application-only-deployment-to-active-targets)
