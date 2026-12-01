@@ -68,6 +68,30 @@ func TestPromptServiceStartReportsDependencyFailureWithoutPanic(t *testing.T) {
 	require.NoError(t, service.Shutdown(ctx))
 }
 
+func TestPromptServiceEnqueueCaptureOnlyWithoutScanner(t *testing.T) {
+	cfg := &fakeConfigStore{active: true, cfg: ActiveConfig{
+		CaptureOnlyEnabled: true, AllGroups: true, ConfigVersion: 9,
+	}}
+	repo := &fakeJobRepository{}
+	svc := &PromptService{
+		config:       cfg,
+		enqueuer:     NewEnqueuer(cfg, repo, nil),
+		background:   context.Background(),
+		enqueueSlots: make(chan struct{}, 1),
+	}
+	req := Request{
+		RequestID: "capture-service", UserID: 7, APIKeyID: 9,
+		Protocol: "openai_chat_completions",
+		Body:     []byte(`{"messages":[{"role":"user","content":"record this input"}]}`),
+	}
+
+	require.NoError(t, svc.Enqueue(context.Background(), req))
+	svc.enqueueWG.Wait()
+	require.Equal(t, 1, repo.captureOnlyCalls)
+	require.Equal(t, "record this input", repo.captureOnlySnapshot.FullPrompt)
+	require.Nil(t, repo.createJob)
+}
+
 func TestPromptServiceBlockingLatestTurnOnlyUsesNarrowSnapshot(t *testing.T) {
 	seen := make([]string, 0, 2)
 	evaluator := newGuardEvaluator(PromptScannerFunc(func(_ context.Context, _ ActiveEndpoint, chunk string, _ []string) (*NormalizedResult, error) {
