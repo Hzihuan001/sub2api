@@ -6,7 +6,11 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
-## Current production release 0.2.26-custom.2 (2026-12-01)
+## Current production release 0.2.26-custom.3 (2026-12-01)
+
+Main and L1 run `ghcr.io/hzihuan001/sub2api@sha256:b2de7459f85da49a8c59b73ece1b65878c88d266a5356b2cca2b6e5b9f71c769` from commit `a7ddc04d4a0e1e6ca3f8a50905da3a4404dc7a06`. Main resumed capture-only prompt auditing after rollout. Both application containers are healthy with zero restarts. The migration ledgers match the predeployment snapshots at 342 rows for main and 351 for L1. The verified backup is `/opt/sub2api-backups/v0.2.26-custom.3-20261201T073248Z`. For application-only rollback, use `0.2.26-custom.2` at digest `sha256:c50526adbeffc8ffaefa7f0df4a63fff1d0c6b262c45c4e341044925e7ff2377` and retain the live data services. The alternate L1 domain `api.moshu.cloud` still has a public TLS handshake failure. Direct OpenResty origin checks return 200. [Release record](../docs/CUSTOM_RELEASE_0_2_26_CUSTOM3_20261201.md)
+
+## Previous production release 0.2.26-custom.2 (2026-12-01)
 
 Main and L1 run `ghcr.io/hzihuan001/sub2api@sha256:c50526adbeffc8ffaefa7f0df4a63fff1d0c6b262c45c4e341044925e7ff2377` from commit `48fc2d58966f997da6bab99af39e424c7e6719c2`. Both application containers are healthy with zero restarts. The migration ledgers match the predeployment snapshots at 342 rows for main and 351 for L1. The verified backup is `/opt/sub2api-backups/v0.2.26-custom.2-20261130T162952Z`. For application-only rollback, use `0.2.23-custom.4` at digest `sha256:e9440f9e868ca25d939e9b868d91b7d023171a9f990486efd59a273a078eb54a` and retain live databases, Redis and image data. The L1 primary domain passed live generation and same-key result retrieval. The L1 alternate domain `api.moshu.cloud` still has a public CDN TLS handshake failure, while direct OpenResty origin checks return 200. [Release record](../docs/CUSTOM_RELEASE_0_2_26_CUSTOM2_20261130.md)
 
