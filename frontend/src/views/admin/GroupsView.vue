@@ -267,6 +267,20 @@
             >
           </template>
 
+          <template #cell-upstream_rate_range="{ row }">
+            <span
+              class="whitespace-nowrap text-sm tabular-nums text-gray-700 dark:text-gray-300"
+              :title="t('admin.groups.columns.upstreamRateMultiplierHint')"
+            >{{ formatUpstreamRate(row.upstream_rate_range) }}</span>
+          </template>
+
+          <template #cell-gross_margin="{ row }">
+            <span
+              class="whitespace-nowrap text-sm tabular-nums text-gray-700 dark:text-gray-300"
+              :title="t('admin.groups.columns.grossMarginHint')"
+            >{{ formatGrossMargin(row.rate_multiplier, row.upstream_rate_range) }}</span>
+          </template>
+
           <template #cell-is_exclusive="{ value }">
             <span :class="['badge', value ? 'badge-primary' : 'badge-gray']">
               {{
@@ -4343,10 +4357,34 @@ const groupPricingToAPI = (
       time_pricing: null,
     }));
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const appStore = useAppStore();
 const authStore = useAuthStore();
 const onboardingStore = useOnboardingStore();
+
+const showUpstreamPricing = ref(false);
+const upstreamPricingColumns = new Set(["upstream_rate_range", "gross_margin"]);
+const multiplierFormatter = computed(() => new Intl.NumberFormat(locale.value, {
+  maximumFractionDigits: 4,
+}));
+const marginFormatter = computed(() => new Intl.NumberFormat(locale.value, {
+  style: "percent",
+  maximumFractionDigits: 2,
+}));
+
+const formatUpstreamRate = (range: AdminGroup["upstream_rate_range"]) => {
+  if (!range) return "—";
+  const min = multiplierFormatter.value.format(range.min) + "x";
+  const max = multiplierFormatter.value.format(range.max) + "x";
+  return min === max ? min : `${min}–${max}`;
+};
+
+const formatGrossMargin = (sale: number, range: AdminGroup["upstream_rate_range"]) => {
+  if (!range || sale <= 0) return "—";
+  const min = marginFormatter.value.format((sale - range.max) / sale);
+  const max = marginFormatter.value.format((sale - range.min) / sale);
+  return min === max ? min : `${min}–${max}`;
+};
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(["name", "actions"]);
 // Default hidden columns (hidden on first load / after schema bumps).
@@ -4373,6 +4411,8 @@ const allColumns = computed<Column[]>(() => {
     ...basic.slice(0, 3),
     { key: "billing_type", label: t("admin.groups.columns.billingType"), sortable: true },
     { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true },
+    { key: "upstream_rate_range", label: t("admin.groups.columns.upstreamRateMultiplier") },
+    { key: "gross_margin", label: t("admin.groups.columns.grossMargin") },
     { key: "is_exclusive", label: t("admin.groups.columns.type"), sortable: true },
     basic[3],
     { key: "capacity", label: t("admin.groups.columns.capacity"), sortable: false },
@@ -4381,15 +4421,18 @@ const allColumns = computed<Column[]>(() => {
   ];
 });
 
+const availableColumns = computed(() => allColumns.value.filter(
+  (column) => showUpstreamPricing.value || !upstreamPricingColumns.has(column.key),
+));
 const toggleableColumns = computed(() =>
-  allColumns.value.filter((col) => !ALWAYS_VISIBLE_COLUMNS.has(col.key)),
+  availableColumns.value.filter((col) => !ALWAYS_VISIBLE_COLUMNS.has(col.key)),
 );
 const hiddenColumns = reactive<Set<string>>(new Set());
 const showColumnDropdown = ref(false);
 const columnDropdownRef = ref<HTMLElement | null>(null);
 
 const getValidHiddenColumnKeys = () =>
-  new Set(toggleableColumns.value.map((col) => col.key));
+  new Set(allColumns.value.filter((col) => !ALWAYS_VISIBLE_COLUMNS.has(col.key)).map((col) => col.key));
 
 const loadSavedColumns = () => {
   hiddenColumns.clear();
@@ -4484,7 +4527,7 @@ const toggleColumn = (key: string) => {
 };
 
 const columns = computed<Column[]>(() =>
-  allColumns.value.filter(
+  availableColumns.value.filter(
     (col) => ALWAYS_VISIBLE_COLUMNS.has(col.key) || !hiddenColumns.has(col.key),
   ),
 );
@@ -5518,6 +5561,7 @@ const loadGroups = async () => {
       { signal },
     );
     if (signal.aborted) return;
+    showUpstreamPricing.value = response.show_upstream_pricing === true;
     groups.value = response.items;
     pagination.total = response.total;
     pagination.pages = response.pages;

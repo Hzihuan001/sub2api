@@ -156,6 +156,12 @@ type Group struct {
 	AccountCount            int64
 	ActiveAccountCount      int64
 	RateLimitedAccountCount int64
+	UpstreamRateRange       *GroupUpstreamRateRange `json:"-"`
+}
+
+type GroupUpstreamRateRange struct {
+	Min float64 `json:"min"`
+	Max float64 `json:"max"`
 }
 
 func (g *Group) EffectiveKiroCacheEmulationEnabled() bool {

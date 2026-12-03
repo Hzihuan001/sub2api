@@ -15,6 +15,7 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/platform/liveattestation"
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -413,11 +414,27 @@ func (h *GroupHandler) List(c *gin.Context) {
 		response.Paginated(c, simpleGroups, total, page, pageSize)
 		return
 	}
-	outGroups := make([]dto.AdminGroup, 0, len(groups))
-	for i := range groups {
-		outGroups = append(outGroups, *dto.GroupFromServiceAdmin(&groups[i]))
+	role, _ := middleware.GetUserRoleFromContext(c)
+	showUpstreamPricing := role == service.RoleAdmin && h.cfg != nil && h.cfg.Gateway.ImageRelay.Role == "l1"
+	type groupListItem struct {
+		dto.AdminGroup
+		UpstreamRateRange *service.GroupUpstreamRateRange `json:"upstream_rate_range,omitempty"`
 	}
-	response.Paginated(c, outGroups, total, page, pageSize)
+	outGroups := make([]groupListItem, 0, len(groups))
+	for i := range groups {
+		item := groupListItem{AdminGroup: *dto.GroupFromServiceAdmin(&groups[i])}
+		if showUpstreamPricing {
+			item.UpstreamRateRange = groups[i].UpstreamRateRange
+		}
+		outGroups = append(outGroups, item)
+	}
+	response.Success(c, struct {
+		response.PaginatedData
+		ShowUpstreamPricing bool `json:"show_upstream_pricing,omitempty"`
+	}{
+		PaginatedData:       response.NewPaginatedData(outGroups, total, page, pageSize),
+		ShowUpstreamPricing: showUpstreamPricing,
+	})
 }
 
 // ListCompositeRoutes handles listing composite model routes for one group.

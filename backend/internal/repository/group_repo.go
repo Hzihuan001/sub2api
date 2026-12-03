@@ -553,6 +553,7 @@ func (r *groupRepository) listWithFiltersQuery(ctx context.Context, q *dbent.Gro
 			outGroups[i].AccountCount = c.Total
 			outGroups[i].ActiveAccountCount = c.Active
 			outGroups[i].RateLimitedAccountCount = c.RateLimited
+			outGroups[i].UpstreamRateRange = c.UpstreamRateRange
 		}
 	}
 
@@ -637,6 +638,7 @@ func (r *groupRepository) listWithAccountCountSort(ctx context.Context, q *dbent
 		g.AccountCount = c.Total
 		g.ActiveAccountCount = c.Active
 		g.RateLimitedAccountCount = c.RateLimited
+		g.UpstreamRateRange = c.UpstreamRateRange
 		if idx, ok := pageIdx[g.ID]; ok {
 			outGroups[idx] = *g
 		}
@@ -1025,9 +1027,10 @@ func (r *groupRepository) deleteCascade(ctx context.Context, id int64, requireEm
 }
 
 type groupAccountCounts struct {
-	Total       int64
-	Active      int64
-	RateLimited int64
+	Total             int64
+	Active            int64
+	RateLimited       int64
+	UpstreamRateRange *service.GroupUpstreamRateRange
 }
 
 const (
@@ -1063,9 +1066,16 @@ func (r *groupRepository) loadAccountCounts(ctx context.Context, groupIDs []int6
 		fmt.Sprintf(`SELECT ag.group_id,
 			COUNT(*) FILTER (WHERE a.deleted_at IS NULL) AS total,
 			COUNT(*) FILTER (WHERE %s) AS active,
-			COUNT(*) FILTER (WHERE %s) AS rate_limited
+			COUNT(*) FILTER (WHERE %s) AS rate_limited,
+			MIN(rate.multiplier) AS min_upstream_rate,
+			MAX(rate.multiplier) AS max_upstream_rate
 		FROM account_groups ag
 		JOIN accounts a ON a.id = ag.account_id
+		CROSS JOIN LATERAL (SELECT CASE
+			WHEN a.deleted_at IS NOT NULL THEN NULL
+			WHEN a.rate_multiplier IS NULL OR a.rate_multiplier < 0 THEN 1
+			ELSE a.rate_multiplier
+		END AS multiplier) rate
 		WHERE ag.group_id = ANY($1)
 		GROUP BY ag.group_id`, groupAccountAvailableSQL, groupAccountTemporarilyLimitedSQL),
 		pq.Array(groupIDs),
@@ -1083,8 +1093,12 @@ func (r *groupRepository) loadAccountCounts(ctx context.Context, groupIDs []int6
 	for rows.Next() {
 		var groupID int64
 		var c groupAccountCounts
-		if err = rows.Scan(&groupID, &c.Total, &c.Active, &c.RateLimited); err != nil {
+		var minRate, maxRate sql.NullFloat64
+		if err = rows.Scan(&groupID, &c.Total, &c.Active, &c.RateLimited, &minRate, &maxRate); err != nil {
 			return nil, err
+		}
+		if minRate.Valid && maxRate.Valid {
+			c.UpstreamRateRange = &service.GroupUpstreamRateRange{Min: minRate.Float64, Max: maxRate.Float64}
 		}
 		counts[groupID] = c
 	}

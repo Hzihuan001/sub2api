@@ -21,6 +21,10 @@ export interface LiveCapability {
   reason?: string
 }
 
+interface AdminGroupsPage extends PaginatedResponse<AdminGroup> {
+  show_upstream_pricing?: boolean
+}
+
 /**
  * List all groups with pagination
  * @param page - Page number (default: 1)
@@ -42,8 +46,8 @@ export async function list(
   options?: {
     signal?: AbortSignal
   }
-): Promise<PaginatedResponse<AdminGroup>> {
-  const { data } = await apiClient.get<PaginatedResponse<AdminGroup>>('/admin/groups', {
+): Promise<AdminGroupsPage> {
+  const { data } = await apiClient.get<AdminGroupsPage>('/admin/groups', {
     params: {
       page,
       page_size: pageSize,

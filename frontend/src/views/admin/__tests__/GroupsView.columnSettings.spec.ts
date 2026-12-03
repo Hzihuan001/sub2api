@@ -39,6 +39,8 @@ const messages: Record<string, string> = {
   'admin.groups.columns.platform': 'Platform',
   'admin.groups.columns.billingType': 'Billing Type',
   'admin.groups.columns.rateMultiplier': 'Rate Multiplier',
+  'admin.groups.columns.upstreamRateMultiplier': 'Upstream Multiplier',
+  'admin.groups.columns.grossMargin': 'Gross Margin',
   'admin.groups.columns.type': 'Type',
   'admin.groups.columns.accounts': 'Accounts',
   'admin.groups.columns.capacity': 'Capacity',
@@ -94,6 +96,7 @@ vi.mock('vue-i18n', async () => {
     ...actual,
     useI18n: () => ({
       t: (key: string) => messages[key] ?? key,
+      locale: { value: 'en' },
     }),
   }
 })
@@ -162,6 +165,14 @@ const DataTableStub = {
       <div data-test="rows">{{ data.map((row) => row.name).join(',') }}</div>
       <div v-if="data.length" data-test="usage-cell">
         <slot name="cell-usage" :row="data[0]" />
+      </div>
+      <div v-for="row in data" :key="row.id">
+        <div v-if="columns.some((col) => col.key === 'upstream_rate_range')" data-test="upstream-rate">
+          <slot name="cell-upstream_rate_range" :row="row" />
+        </div>
+        <div v-if="columns.some((col) => col.key === 'gross_margin')" data-test="gross-margin">
+          <slot name="cell-gross_margin" :row="row" />
+        </div>
       </div>
     </div>
   `,
@@ -304,6 +315,59 @@ describe('admin GroupsView column settings', () => {
     ])
     expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify(['id']))
     expect(localStorage.getItem('group-column-settings-version')).toBe('2')
+  })
+
+  it('displays upstream rates and gross margins directly after the rate multiplier on L1', async () => {
+    const items = [
+      createGroup({ id: 1, rate_multiplier: 0.4, upstream_rate_range: { min: 0.3, max: 0.3 } }),
+      createGroup({ id: 2, rate_multiplier: 0.4, upstream_rate_range: { min: 0.3, max: 0.5 } }),
+      createGroup({ id: 3, rate_multiplier: 0, upstream_rate_range: { min: 0.3, max: 0.3 } }),
+      createGroup({ id: 4 }),
+      createGroup({ id: 5, upstream_rate_range: { min: 0, max: 0 } }),
+    ]
+    listGroups.mockResolvedValue({
+      items,
+      total: items.length,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+      show_upstream_pricing: true,
+    })
+    const wrapper = await mountView()
+
+    expect(columnKeys(wrapper).slice(3, 7)).toEqual([
+      'rate_multiplier',
+      'upstream_rate_range',
+      'gross_margin',
+      'is_exclusive',
+    ])
+    expect(wrapper.findAll('[data-test="upstream-rate"]').map((cell) => cell.text())).toEqual([
+      '0.3x', '0.3x–0.5x', '0.3x', '—', '0x',
+    ])
+    expect(wrapper.findAll('[data-test="gross-margin"]').map((cell) => cell.text())).toEqual([
+      '25%', '-25%–25%', '—', '—', '100%',
+    ])
+  })
+
+  it('honors saved pricing-column settings even when an L1 list is empty', async () => {
+    localStorage.setItem('group-hidden-columns', JSON.stringify(['id', 'gross_margin']))
+    localStorage.setItem('group-column-settings-version', '2')
+    listGroups.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+      show_upstream_pricing: true,
+    })
+    const wrapper = await mountView()
+
+    expect(columnKeys(wrapper)).toContain('upstream_rate_range')
+    expect(columnKeys(wrapper)).not.toContain('gross_margin')
+    await openColumnSettings(wrapper)
+    await clickColumnToggle(wrapper, 'Gross Margin')
+    expect(columnKeys(wrapper)).toContain('gross_margin')
+    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(['id'])
   })
 
   it('applies saved hidden columns on mount and ignores unknown keys', async () => {
