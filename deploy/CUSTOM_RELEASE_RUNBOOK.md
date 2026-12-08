@@ -6,6 +6,10 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
+## Current production release (2026-12-09)
+
+Main and L1 run `0.2.28-custom.1` at `ghcr.io/hzihuan001/sub2api@sha256:f814032f47ab4a6a5c839082f5c46c0f2f26acae182d171bfc80570cd68ff70e` from commit `49432ac28b8e08b1e9b37a78806caa0b430610da`. Both sites passed local and public page/health checks, anonymous API permission checks, and migration ledger verification. The verified pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.1-20261208T201355Z`. COS remains stopped. Production inference was not tested. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md)
+
 ## Current production release 0.2.23-custom.4 (2026-11-21)
 
 Main and L1 run `ghcr.io/hzihuan001/sub2api@sha256:e9440f9e868ca25d939e9b868d91b7d023171a9f990486efd59a273a078eb54a` from commit `0c480893031841801e6cfc943676095a95707125` and tag `custom-0.2.23.4`. Both application containers are healthy with zero restarts. PostgreSQL migration counts remain 342 for main and 351 for L1; PostgreSQL and Redis containers were not recreated. The verified backup is `/opt/sub2api-backups/v0.2.23-custom.4-20261121T134059Z`. Application-only rollback target is `.2`, digest `sha256:594fe3566ce73ed6ea2ebaecaca7f175b6a1616b44304f10d215ba03bed4e315`; retain live databases, Redis and image data. COS remains paused. [Release record](../docs/CUSTOM_RELEASE_0_2_23_CUSTOM4_20261121.md)
