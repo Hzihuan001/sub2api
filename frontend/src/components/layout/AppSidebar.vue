@@ -1026,12 +1026,11 @@ if (
 
 // Fetch admin settings (for feature-gated nav items like Ops).
 watch(
-  isManagement,
-  (v) => {
-    if (!v) return
-    if (isAdmin.value) {
+  [isAdmin, () => authStore.isOperator && authStore.canOperator('ops.read')],
+  ([admin, canReadOps]) => {
+    if (admin) {
       adminSettingsStore.fetch()
-    } else {
+    } else if (canReadOps) {
       adminSettingsStore.fetchOpsCapabilities(true)
     }
   },

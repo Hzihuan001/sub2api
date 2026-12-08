@@ -121,11 +121,11 @@ func TestKeyAccountProtocolNativeParsersProvideFailureProof(t *testing.T) {
 			return err
 		}},
 		{"Gemini messages JSON", gemini, func(_ context.Context, c *gin.Context, _ *Account, resp *http.Response) error {
-			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, resp, "m")
+			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, resp, "m", false)
 			return err
 		}},
-		{"Gemini chat JSON", gemini, func(_ context.Context, c *gin.Context, _ *Account, resp *http.Response) error {
-			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleChatCompletionsNonStreamingResponseFromGemini(c, resp, "m", false)
+		{"Gemini chat JSON", gemini, func(ctx context.Context, c *gin.Context, _ *Account, resp *http.Response) error {
+			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleOpenAINonStreamingResponseFromGemini(ctx, c, resp, "m", false, geminiOpenAIForwardOptions{protocol: geminiOpenAIProtocolChatCompletions})
 			return err
 		}},
 		{"Gemini native JSON", gemini, func(_ context.Context, c *gin.Context, a *Account, resp *http.Response) error {
@@ -198,7 +198,7 @@ func TestKeyAccountProtocolNativeUnknownResponsesNeverGiveProof(t *testing.T) {
 			return err
 		}},
 		{"Gemini malformed JSON", "not-json", func(_ context.Context, c *gin.Context, _ *Account, resp *http.Response) error {
-			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, resp, "m")
+			_, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, resp, "m", false)
 			return err
 		}},
 		{"Antigravity empty SSE", "", func(_ context.Context, c *gin.Context, _ *Account, resp *http.Response) error {
@@ -227,7 +227,7 @@ func TestKeyAccountProtocolUnscopedGeminiKeepsNativeBehavior(t *testing.T) {
 	response := &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(payload))}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-	usage, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, response, "m")
+	usage, err := (&GeminiMessagesCompatService{cfg: &config.Config{}}).handleNonStreamingResponse(c, response, "m", false)
 	require.NoError(t, err, "the opt-in adapter must not rewrite unscoped native parsing")
 	require.NotNil(t, usage)
 	require.Nil(t, KeyAccountResponseContext(response))

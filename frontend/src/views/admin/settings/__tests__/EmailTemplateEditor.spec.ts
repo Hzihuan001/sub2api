@@ -129,6 +129,19 @@ beforeEach(() => {
 });
 
 describe("EmailTemplateEditor", () => {
+  it("loads a read-only template without calling the write-protected preview", async () => {
+    const wrapper = mount(EmailTemplateEditor, { props: { readOnly: true } });
+    await flushPromises();
+
+    expect(apiMocks.getEmailTemplate).toHaveBeenCalledWith("auth.verify_code", "zh-CN");
+    expect(apiMocks.previewEmailTemplate).not.toHaveBeenCalled();
+    expect(wrapper.get<HTMLInputElement>("#email-template-subject").element.value).toBe(template.subject);
+    expect(wrapper.get<HTMLInputElement>("#email-template-subject").element.readOnly).toBe(true);
+    expect(wrapper.text()).not.toContain("admin.settings.emailTemplates.restoreOfficial");
+    expect(storeMocks.showError).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("恢复官方模板使用统一 ConfirmDialog，取消时不调用恢复 API", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const wrapper = await mountLoadedEditor();

@@ -37,6 +37,9 @@ from custom_contracts import check as check_contracts, ContractError
 
 FEATURE_ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$")
 CUSTOM_MIGRATION_RE = re.compile(r"^9[0-9]{3}_custom_[a-z0-9][a-z0-9_-]*\.sql$")
+# This bridge must run before upstream 243 so that existing custom monitor
+# providers survive its narrower CHECK while the upstream SQL stays immutable.
+MIGRATION_ORDER_BRIDGES = {"242z_preserve_custom_monitor_providers.sql"}
 CUSTOM_MANIFEST_MIRROR_RE = re.compile(r"^\s*mirror_branch:\s*(\S+)\s*$", re.MULTILINE)
 CUSTOM_MANIFEST_PROTECTED_PATHS_RE = re.compile(
     r"^protected_paths:\s*\n(?P<body>(?:^[ \t]+-\s+\S+\s*$\n?)+)",
@@ -204,7 +207,7 @@ def check_migrations(root: Path, base_ref: str | None, upstream_ref: str | None)
 
         if status == "A":
             # Official migrations are allowed to retain the upstream numbering.
-            if not exists_in_upstream and not CUSTOM_MIGRATION_RE.fullmatch(filename):
+            if not exists_in_upstream and filename not in MIGRATION_ORDER_BRIDGES and not CUSTOM_MIGRATION_RE.fullmatch(filename):
                 failures.append(
                     f"new migration {path} is not official and must match "
                     "9[0-9]{3}_custom_<feature>.sql (9000-9999)"

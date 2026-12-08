@@ -43,8 +43,7 @@ func TestGatewayFailurePolicyWSAppliesQuotaAndModelTerminalState(t *testing.T) {
 			limiter := NewRateLimitService(repo, nil, cfg, nil, nil)
 			svc := &OpenAIGatewayService{cfg: cfg, rateLimitService: limiter}
 			limiter.SetAccountRuntimeBlocker(svc)
-			account := &Account{ID: 5410, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive,
-				Credentials: map[string]any{"pool_mode": true}}
+			account := &Account{ID: 5410, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive}
 			require.True(t, svc.handleOpenAIWSFailureAccountSideEffects(context.Background(), account, "gpt-test", nil, []byte(tt.body)))
 			if tt.quota {
 				require.Equal(t, 1, repo.rateLimits)

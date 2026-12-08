@@ -128,7 +128,7 @@ func TestGatewayFailureAttemptHTTPBridgeCountsOneFailurePerSend(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
 		writes := 0
 		result, err := svc.proxyOpenAIWSHTTPBridgeTurn(context.Background(), c, account, "sk-test", payload, len(payload),
-			"gpt-5.1", "", "", "", "", turn, func([]byte) error { writes++; return nil })
+			"gpt-5.1", "", "", "", "", turn, nil, func([]byte) error { writes++; return nil })
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.Equal(t, "response.failed", result.UpstreamTerminalEvent)

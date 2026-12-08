@@ -158,6 +158,7 @@ func TestSecurityAuditSharedOpenAIErrorPreservesLegacyJSONAndCompactSSE(t *testi
 	})
 	t.Run("committed_compact_sse", func(t *testing.T) {
 		c, recorder := securityAuditErrorTestContext(t)
+		c.Request.URL.Path = "/v1/responses/compact"
 		service.MarkOpenAICompactClientStream(c)
 		stop := service.StartOpenAICompactSSEKeepalive(c, time.Millisecond)
 		defer stop()

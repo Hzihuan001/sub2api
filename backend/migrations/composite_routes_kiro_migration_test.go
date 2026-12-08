@@ -1,19 +1,12 @@
 package migrations
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
-
-// expectedCompositeRouteTargetPlatforms 是数据库约束允许的平台集合。
-// Cursor 运行时代码已经移除，但约束保留历史值以维持已发布迁移不可变并保护存量数据。
-var expectedCompositeRouteTargetPlatforms = []string{
-	"anthropic", "antigravity", "cursor", "deepseek", "gemini", "grok", "kimi", "kiro", "minimax", "openai", "opencode_go", "zhipu",
-}
 
 const compositeRouteTargetPlatformConstraint = "composite_model_routes_target_platform_check"
 
@@ -32,14 +25,8 @@ func TestCompositeRoutesKiroMigration(t *testing.T) {
 		"CHECK (target_platform IN ('anthropic', 'openai', 'gemini', 'antigravity', 'kiro', 'grok', 'kimi', 'zhipu', 'deepseek', 'cursor'))")
 }
 
-// TestCompositeRouteTargetPlatformFinalStateCoversAllPlatforms 是防回归护栏：
-// 按文件名顺序（= 迁移执行顺序）取最后一个重建该约束的迁移，断言其平台列表
-// 覆盖全部允许平台。
-//
-// 227 的问题根因是 DROP + 重建时手抄平台列表漏了 kiro，而针对 227 自身的用例
-// 只断言完整字符串匹配当时的 8 平台，无法表达「必须覆盖全集」。此用例校验终态，
-// 任何后续重建该约束却漏平台的迁移都会在这里失败。
-func TestCompositeRouteTargetPlatformFinalStateCoversAllPlatforms(t *testing.T) {
+// The final schema relies on the application platform catalog for composite_model_routes validation.
+func TestCompositeRouteTargetPlatformFinalStateUsesPlatformCatalog(t *testing.T) {
 	entries, err := FS.ReadDir(".")
 	require.NoError(t, err)
 
@@ -62,22 +49,6 @@ func TestCompositeRouteTargetPlatformFinalStateCoversAllPlatforms(t *testing.T) 
 	body, err := FS.ReadFile(last)
 	require.NoError(t, err)
 	normalized := strings.Join(strings.Fields(string(body)), " ")
-
-	// 取该文件里最后一处 CHECK (target_platform IN (...))，即约束终态。
-	checkRe := regexp.MustCompile(`CHECK \(target_platform IN \(([^)]*)\)\)`)
-	matches := checkRe.FindAllStringSubmatch(normalized, -1)
-	require.NotEmpty(t, matches,
-		"migration %s rebuilds the constraint but has no CHECK (target_platform IN (...))", last)
-
-	var got []string
-	for _, raw := range strings.Split(matches[len(matches)-1][1], ",") {
-		if v := strings.Trim(strings.TrimSpace(raw), "'"); v != "" {
-			got = append(got, v)
-		}
-	}
-	sort.Strings(got)
-
-	require.Equal(t, expectedCompositeRouteTargetPlatforms, got,
-		"migration %s 定义的平台列表与 service.isConcreteRequestPlatform 不一致；"+
-			"重建 CHECK 约束时必须列出全部允许平台，漏项会让对应平台的 composite 路由无法保存", last)
+	require.Contains(t, normalized, "ALTER TABLE composite_model_routes DROP CONSTRAINT IF EXISTS "+compositeRouteTargetPlatformConstraint)
+	require.NotContains(t, normalized, "ADD CONSTRAINT "+compositeRouteTargetPlatformConstraint)
 }

@@ -231,7 +231,7 @@ func TestGroupFailureRuntimeWSHTTPBridgeCountsOneFailurePerAttempt(t *testing.T)
 		upstream.resp = &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(stream))}
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil).WithContext(ctx)
-		result, err := svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "sk-test", payload, len(payload), "gpt-test", "", "", "", "", turn, func([]byte) error { return nil })
+		result, err := svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "sk-test", payload, len(payload), "gpt-test", "", "", "", "", turn, nil, func([]byte) error { return nil })
 		require.NoError(t, err)
 		require.Equal(t, "response.failed", result.UpstreamTerminalEvent)
 		require.False(t, svc.isOpenAIAccountRequestRuntimeBlocked(account, "gpt-test"))

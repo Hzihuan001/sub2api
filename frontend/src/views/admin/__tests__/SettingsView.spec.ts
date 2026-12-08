@@ -113,6 +113,7 @@ vi.mock("@/api", () => ({
       getRectifierSettings,
       getBetaPolicySettings,
       getRegistrationEmailBlacklist: vi.fn().mockResolvedValue({ emails: [], max: 20000 }),
+      getEmailTemplates: vi.fn().mockResolvedValue({ events: [], locales: [], placeholders: [] }),
     },
     accounts: {
       getUpstreamBillingProbeSettings,
@@ -159,7 +160,8 @@ vi.mock("@/composables/useClipboard", () => ({
 }));
 
 vi.mock("@/utils/apiError", () => ({
-  extractApiErrorMessage: () => "error",
+  extractApiErrorMessage: (error: unknown, fallback: string) =>
+    error instanceof Error ? error.message : fallback,
 }));
 
 vi.mock("vue-i18n", async () => {
@@ -902,6 +904,78 @@ describe("admin SettingsView payment visible method controls", () => {
       expect(() => assertSettingsContribution(wrapper!)).toThrow("Settings host did not render");
       expect(readProbe).not.toHaveBeenCalled();
     });
+  });
+
+  it("loads and saves the operator's general settings without requesting restricted settings", async () => {
+    getPanelRateLimitSettings.mockClear();
+    const grants: OperatorPermission[] = ["settings.read", "settings.write", "settings.general.read"];
+    settingsAuth.isAdmin = false;
+    settingsAuth.isOperator = true;
+    settingsAuth.canOperator.mockImplementation((permission) => grants.includes(permission));
+
+    const wrapper = mountView();
+    try {
+      await flushPromises();
+      expect(wrapper.find("#settings-tab-general").exists()).toBe(true);
+      for (const tab of ["gateway", "security", "email", "payment", "backup"]) {
+        expect(wrapper.find(`#settings-tab-${tab}`).exists()).toBe(false);
+      }
+      expect(getAdminApiKey).not.toHaveBeenCalled();
+      expect(getWebSearchEmulationConfig).not.toHaveBeenCalled();
+      expect(getPanelRateLimitSettings).not.toHaveBeenCalled();
+      expect(getProviders).not.toHaveBeenCalled();
+      expect(getGroups).not.toHaveBeenCalled();
+
+      fetchPublicSettings.mockRejectedValueOnce(new Error("refresh failed"));
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(updateSettings).toHaveBeenCalledOnce();
+      expect(updateWebSearchEmulationConfig).not.toHaveBeenCalled();
+      expect(adminSettingsFetch).not.toHaveBeenCalled();
+      expect(showError).not.toHaveBeenCalled();
+      expect(showSuccess).toHaveBeenCalledWith("admin.settings.settingsSaved");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("does not overwrite web search settings while their configuration is still loading", async () => {
+    getWebSearchEmulationConfig.mockImplementationOnce(() => new Promise(() => {}));
+    const wrapper = mountView();
+    try {
+      await flushPromises();
+      await openGatewayTab(wrapper);
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(updateSettings).toHaveBeenCalledOnce();
+      expect(updateWebSearchEmulationConfig).not.toHaveBeenCalled();
+      expect(showSuccess).toHaveBeenCalledWith("admin.settings.settingsSaved");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("saves web search separately from the main settings form", async () => {
+    updateWebSearchEmulationConfig.mockImplementation(async (payload) => payload);
+    const wrapper = mountView();
+    try {
+      await flushPromises();
+      await openGatewayTab(wrapper);
+      await wrapper.get<HTMLInputElement>('[data-testid="web-search-enabled"]').setValue(true);
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(updateSettings).toHaveBeenCalledOnce();
+      expect(updateWebSearchEmulationConfig).not.toHaveBeenCalled();
+
+      await wrapper.get('[data-testid="web-search-save"]').trigger("click");
+      await flushPromises();
+      expect(updateWebSearchEmulationConfig).toHaveBeenCalledOnce();
+      expect(updateWebSearchEmulationConfig).toHaveBeenCalledWith({ enabled: true, providers: [] });
+      expect(updateSettings).toHaveBeenCalledOnce();
+      expect(showError).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it("loads and saves the extracted auth-context field through the original menu payload", async () => {

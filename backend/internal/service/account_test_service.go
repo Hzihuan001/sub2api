@@ -484,6 +484,12 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	}
 
 	// Route to platform-specific test method
+	// Ollama Cloud 有专属测试路径（默认测试模型取账号可出站模型、原生 Responses 探针），
+	// 须先于下面按入站协议分流的通用分支。
+	if account.IsOllamaCloud() {
+		return s.testOllamaCloudAccountConnection(c, account, modelID, prompt)
+	}
+
 	// 按入站协议分流的多协议供应商（国产厂商等）：按账号协议选测试路径。
 	if account.RoutesProtocolByInbound() {
 		switch account.GetAPIProtocol() {
@@ -649,6 +655,31 @@ func (s *AccountTestService) testModelRoutedResponsesConnection(c *gin.Context, 
 	c.Writer.Flush()
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 	return s.testCNProviderAdaptiveResponsesConnection(c, account, testModelID, authToken, prompt...)
+}
+
+// testOllamaCloudAccountConnection probes the account's native API protocol.
+func (s *AccountTestService) testOllamaCloudAccountConnection(c *gin.Context, account *Account, modelID, prompt string) error {
+	testModelID := strings.TrimSpace(modelID)
+	if testModelID == "" {
+		testModelID = defaultOllamaCloudTestModel(account)
+	}
+	switch account.GetAPIProtocol() {
+	case APIProtocolAdaptive:
+		return s.testCNProviderAdaptiveConnection(c, account, testModelID, prompt)
+	case APIProtocolAnthropic:
+		return s.testCNProviderAnthropicConnection(c, account, testModelID, prompt)
+	case APIProtocolResponses:
+		return s.testModelRoutedResponsesConnection(c, account, account.GetMappedModel(testModelID), prompt)
+	default:
+		return s.testCNProviderChatCompletionsConnection(c, account, testModelID, prompt)
+	}
+}
+
+func defaultOllamaCloudTestModel(account *Account) string {
+	if models := ollamaCloudOutboundModelNames(account); len(models) > 0 {
+		return models[0]
+	}
+	return openai.DefaultTestModel
 }
 
 func (s *AccountTestService) testCNProviderChatCompletionsConnection(c *gin.Context, account *Account, modelID string, prompt string) error {

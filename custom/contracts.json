@@ -1,5 +1,9 @@
 {
   "version": 1,
+  "host_migrations": [
+    "backend/migrations/242z_preserve_custom_monitor_providers.sql",
+    "backend/migrations/9010_custom_reconcile_platform_constraints.sql"
+  ],
   "modules": [
     {
       "id": "key-routing",

@@ -100,6 +100,9 @@ describe('channel monitor Grok provider', () => {
     await flushPromises()
 
     expect(PROVIDERS).toContain(PROVIDER_GROK)
+    // Provider grid mirrors the full backend oneof list (migration 239 CHECK):
+    // openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax/
+    // opencode_go/ollama_cloud.
     const providerButtons = wrapper.findAll('[data-testid^="monitor-provider-"]')
       // 按 PROVIDERS 派生而非硬编码：新增 provider 时无需改这条断言。
       expect(providerButtons).toHaveLength(PROVIDERS.length)

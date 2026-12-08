@@ -396,6 +396,8 @@ func defaultModelsListCandidateIDs(platform string) []string {
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformTypeSafe:
 		return []string{typesafe.JevLatestModel}
+	case PlatformOllamaCloud:
+		return DefaultOllamaCloudModelIDs()
 	case PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax:
 		return DefaultCNProviderModelIDs(platform)
 	case PlatformComposite:

@@ -38,7 +38,7 @@
             />
           </div>
           <button
-            v-if="proxies.length > 0"
+            v-if="allowTest && proxies.length > 0"
             type="button"
             @click.stop="handleBatchTest"
             :disabled="batchTesting"
@@ -123,6 +123,7 @@
 
             <!-- Individual test button -->
             <button
+              v-if="allowTest"
               type="button"
               @click.stop="handleTestProxy(proxy)"
               :disabled="testingProxyIds.has(proxy.id)"
@@ -193,10 +194,12 @@ interface Props {
   modelValue: number | null
   proxies: Proxy[]
   disabled?: boolean
+  allowTest?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  disabled: false
+  disabled: false,
+  allowTest: true
 })
 
 const emit = defineEmits<{
@@ -227,10 +230,10 @@ const selectedLabel = computed(() => {
 })
 
 const filteredProxies = computed(() => {
-  if (!searchQuery.value) {
+  const query = searchQuery.value.trim().toLowerCase()
+  if (!query) {
     return props.proxies
   }
-  const query = searchQuery.value.toLowerCase()
   return props.proxies.filter((proxy) => {
     const name = proxy.name.toLowerCase()
     const host = proxy.host.toLowerCase()
@@ -262,7 +265,7 @@ const selectOption = (value: number | null) => {
 }
 
 const handleTestProxy = async (proxy: Proxy) => {
-  if (testingProxyIds.has(proxy.id)) return
+  if (!props.allowTest || testingProxyIds.has(proxy.id)) return
 
   testingProxyIds.add(proxy.id)
   try {
@@ -279,7 +282,7 @@ const handleTestProxy = async (proxy: Proxy) => {
 }
 
 const handleBatchTest = async () => {
-  if (batchTesting.value || props.proxies.length === 0) return
+  if (!props.allowTest || batchTesting.value || props.proxies.length === 0) return
 
   batchTesting.value = true
 

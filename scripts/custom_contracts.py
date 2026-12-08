@@ -93,7 +93,7 @@ def contract_entry_matches(rel: str, entry: str) -> bool:
 
 
 def registered_contract_paths(data: dict) -> set[str]:
-    registered: set[str] = set()
+    registered: set[str] = set(data.get("host_migrations", []))
     for module in data.get("modules", []):
         registered.update(module.get("entries", []))
     for boundary in data.get("host_entries", []):
@@ -161,6 +161,10 @@ def check_orphan_custom_sources(root: Path, data: dict) -> None:
 
 def check(root: Path) -> dict:
     data = load_contracts(root)
+    for migration in data.get("host_migrations", []):
+        path = relative_path(root, migration)
+        if path.parent != root.resolve() / "backend/migrations" or path.suffix != ".sql" or not path.is_file():
+            raise ContractError(f"invalid host migration: {migration}")
     feature_ids = {item["id"] for item in json.loads((root / ".github/custom-features.json").read_text())["features"]}
     modules = data.get("modules", [])
     ids = [item["id"] for item in modules]

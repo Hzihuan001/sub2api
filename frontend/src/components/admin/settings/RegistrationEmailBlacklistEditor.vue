@@ -21,6 +21,7 @@
       </div>
       <div class="flex shrink-0 gap-2">
         <button
+          v-if="canManageUsers"
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="loading || loadError || savedEmails.length === 0 || checking"
@@ -31,6 +32,7 @@
           {{ t('admin.settings.registration.emailBlacklist.checkUsers') }}
         </button>
         <button
+          v-if="!readOnly"
           type="button"
           class="btn btn-primary btn-sm"
           :disabled="loading || loadError || checking"
@@ -270,6 +272,11 @@ const VISIBLE_LIMIT = 200
 const INVALID_SAMPLE_LIMIT = 10
 const DISABLE_BATCH_SIZE = 1000
 
+const props = withDefaults(defineProps<{
+  readOnly?: boolean
+  canManageUsers?: boolean
+}>(), { readOnly: false, canManageUsers: true })
+
 const { t, locale } = useI18n()
 const appStore = useAppStore()
 
@@ -379,6 +386,7 @@ function clearDraft() {
 }
 
 async function save() {
+  if (props.readOnly) return
   saving.value = true
   let added: string[] = []
   try {
@@ -401,7 +409,7 @@ async function save() {
 }
 
 async function checkRegisteredUsers(emails: string[], options: { silentWhenNone?: boolean } = {}) {
-  if (emails.length === 0) {
+  if (!props.canManageUsers || emails.length === 0) {
     return
   }
   checking.value = true
@@ -429,6 +437,7 @@ function closeDisableDialog() {
 
 // 分批提交；失败时弹窗只保留尚未提交的用户，重试从断点继续（已禁用的用户后端会跳过）。
 async function disableMatchedUsers() {
+  if (!props.canManageUsers) return
   disabling.value = true
   let affected = 0
   try {

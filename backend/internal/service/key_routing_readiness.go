@@ -47,7 +47,7 @@ func (s *GatewayService) keyRoutingNativeReadiness(ctx context.Context, group *G
 		if err != nil {
 			return false, false, err
 		}
-		if account == nil || !openAIStickyAccountMatchesGroup(account, &group.ID) || !s.isAccountAllowedForPlatform(account, platform, useMixed) {
+		if !account.matchesSchedulingGroup(&group.ID) || !s.isAccountAllowedForPlatform(account, platform, useMixed) {
 			continue
 		}
 		platformAccounts++
@@ -137,7 +137,7 @@ func (s *OpenAIGatewayService) keyRoutingOpenAIReadiness(ctx context.Context, gr
 		if err != nil {
 			return false, false, err
 		}
-		if account == nil || !openAIStickyAccountMatchesGroup(account, &group.ID) || account.Platform != platform || !account.IsOpenAICompatible() {
+		if !account.matchesSchedulingGroup(&group.ID) || account.Platform != platform || !account.IsOpenAICompatible() {
 			continue
 		}
 		platformAccounts++

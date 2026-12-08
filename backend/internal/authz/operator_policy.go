@@ -320,6 +320,7 @@ var moduleRoutePermissions = []moduleRoutePermission{
 var settingsSubRoutePermissions = []moduleRoutePermission{
 	{prefix: "/api/v1/admin/settings/email-templates", read: PermissionSettingsEmailRead, write: PermissionSettingsEmailWrite},
 	{prefix: "/api/v1/admin/settings/email-template-preview", read: PermissionSettingsEmailRead, write: PermissionSettingsEmailWrite},
+	{prefix: "/api/v1/admin/settings/registration-email-blacklist", read: PermissionSettingsSecurityRead, write: PermissionSettingsSecurityWrite},
 	{prefix: "/api/v1/admin/settings/test-smtp", read: PermissionSettingsEmailRead, write: PermissionSettingsEmailWrite},
 	{prefix: "/api/v1/admin/settings/send-test-email", read: PermissionSettingsEmailRead, write: PermissionSettingsEmailWrite},
 	{prefix: "/api/v1/admin/settings/overload-cooldown", read: PermissionSettingsGatewayRead, write: PermissionSettingsGatewayWrite},
@@ -330,7 +331,6 @@ var settingsSubRoutePermissions = []moduleRoutePermission{
 	{prefix: "/api/v1/admin/settings/beta-policy", read: PermissionSettingsGatewayRead, write: PermissionSettingsGatewayWrite},
 	{prefix: "/api/v1/admin/settings/web-search-emulation", read: PermissionSettingsGatewayRead, write: PermissionSettingsGatewayWrite},
 	{prefix: "/api/v1/admin/settings/panel-rate-limit", read: PermissionSettingsSecurityRead, write: PermissionSettingsSecurityWrite},
-	{prefix: "/api/v1/admin/settings/admin-api-key", read: PermissionSettingsSecurityRead, write: PermissionSettingsSecurityWrite},
 }
 
 func buildOperatorRoutes() map[routeKey]Permission {
@@ -447,6 +447,10 @@ func HasPermission(role string, permission Permission) bool {
 // PermissionForRoute returns the explicit operator permission for a Gin route
 // template. A missing entry is intentionally a denial.
 func PermissionForRoute(method, fullPath string) (Permission, bool) {
+	if fullPath == "/api/v1/admin/settings/admin-api-key" || strings.HasPrefix(fullPath, "/api/v1/admin/settings/admin-api-key/") ||
+		fullPath == "/api/v1/admin/settings/admin-api-keys" || strings.HasPrefix(fullPath, "/api/v1/admin/settings/admin-api-keys/") {
+		return "", false
+	}
 	permission, ok := operatorRoutes[routeKey{method: method, path: fullPath}]
 	if ok {
 		return permission, true

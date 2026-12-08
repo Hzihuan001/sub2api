@@ -1,7 +1,6 @@
 package migrations
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -9,12 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// expectedUserPlatformQuotaPlatforms 是数据库约束允许的平台集合。
-// Cursor 运行时代码已经移除，但已发布迁移必须保持不可变，约束继续接受历史 Cursor 行，
-// 避免升级时删除用户数据或触发 checksum mismatch。
-var expectedUserPlatformQuotaPlatforms = []string{
-	"anthropic", "antigravity", "cursor", "deepseek", "gemini", "grok", "kimi", "kiro", "minimax", "openai", "opencode_go", "zhipu",
-}
+const userPlatformQuotaPlatformConstraint = "user_platform_quotas_platform_check"
 
 // TestUserPlatformQuotasRestoreKiroMigration 校验 227 号迁移把 224 漏掉的 kiro
 // 重新加回 user_platform_quotas.platform 的 CHECK 约束。
@@ -32,14 +26,8 @@ func TestUserPlatformQuotasRestoreKiroMigration(t *testing.T) {
 		"CHECK (platform IN ('anthropic', 'openai', 'gemini', 'antigravity', 'kiro', 'grok', 'kimi', 'zhipu', 'deepseek', 'cursor'))")
 }
 
-// TestUserPlatformQuotaPlatformCheckFinalStateCoversAllPlatforms 是防回归护栏：
-// 按文件名顺序（= 迁移执行顺序）取最后一个重建 user_platform_quotas_platform_check
-// 的迁移，断言其平台列表覆盖全部允许平台。
-//
-// 224 的事故根因是 DROP + 重建时手抄平台列表漏了一项，而针对 224 自身的用例只断言
-// 「新增的 kimi/zhipu/deepseek 在列表里」，无法发现旧平台被删。此用例校验终态，
-// 任何后续重建该约束却漏平台的迁移都会在这里失败。
-func TestUserPlatformQuotaPlatformCheckFinalStateCoversAllPlatforms(t *testing.T) {
+// The final schema relies on the application platform catalog for user_platform_quotas validation.
+func TestUserPlatformQuotaPlatformCheckFinalStateUsesPlatformCatalog(t *testing.T) {
 	entries, err := FS.ReadDir(".")
 	require.NoError(t, err)
 
@@ -51,7 +39,7 @@ func TestUserPlatformQuotaPlatformCheckFinalStateCoversAllPlatforms(t *testing.T
 		}
 		body, readErr := FS.ReadFile(name)
 		require.NoError(t, readErr)
-		if strings.Contains(string(body), "user_platform_quotas_platform_check") {
+		if strings.Contains(string(body), userPlatformQuotaPlatformConstraint) {
 			touching = append(touching, name)
 		}
 	}
@@ -62,21 +50,6 @@ func TestUserPlatformQuotaPlatformCheckFinalStateCoversAllPlatforms(t *testing.T
 	body, err := FS.ReadFile(last)
 	require.NoError(t, err)
 	normalized := strings.Join(strings.Fields(string(body)), " ")
-
-	// 取该文件里最后一处 CHECK (platform IN (...))，即约束终态。
-	checkRe := regexp.MustCompile(`CHECK \(platform IN \(([^)]*)\)\)`)
-	matches := checkRe.FindAllStringSubmatch(normalized, -1)
-	require.NotEmpty(t, matches, "migration %s rebuilds the constraint but has no CHECK (platform IN (...))", last)
-
-	var got []string
-	for _, raw := range strings.Split(matches[len(matches)-1][1], ",") {
-		if v := strings.Trim(strings.TrimSpace(raw), "'"); v != "" {
-			got = append(got, v)
-		}
-	}
-	sort.Strings(got)
-
-	require.Equal(t, expectedUserPlatformQuotaPlatforms, got,
-		"migration %s 定义的平台列表与 service.AllowedQuotaPlatforms 不一致；"+
-			"重建 CHECK 约束时必须列出全部允许平台，漏项会让对应平台的配额行插入失败", last)
+	require.Contains(t, normalized, "ALTER TABLE user_platform_quotas DROP CONSTRAINT IF EXISTS "+userPlatformQuotaPlatformConstraint)
+	require.NotContains(t, normalized, "ADD CONSTRAINT "+userPlatformQuotaPlatformConstraint)
 }

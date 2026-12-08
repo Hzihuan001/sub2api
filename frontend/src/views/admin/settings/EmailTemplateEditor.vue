@@ -11,7 +11,7 @@
           {{ t("admin.settings.emailTemplates.description") }}
         </p>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div v-if="!readOnly" class="flex flex-wrap gap-2">
         <button
           type="button"
           class="btn btn-secondary btn-sm"
@@ -128,6 +128,7 @@
                 type="text"
                 class="input"
                 :disabled="loadingTemplate"
+                :readonly="readOnly"
                 :placeholder="t('admin.settings.emailTemplates.subjectPlaceholder')"
               />
             </div>
@@ -142,6 +143,7 @@
                 rows="18"
                 class="input min-h-[28rem] resize-y font-mono text-sm leading-6"
                 :disabled="loadingTemplate"
+                :readonly="readOnly"
                 :placeholder="t('admin.settings.emailTemplates.htmlPlaceholder')"
               ></textarea>
             </div>
@@ -169,7 +171,7 @@
             </div>
           </div>
 
-          <div class="space-y-4">
+          <div v-if="!readOnly" class="space-y-4">
             <div
               class="rounded-lg border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800"
             >
@@ -234,6 +236,7 @@ import { extractApiErrorMessage } from "@/utils/apiError";
 import Select from "@/components/common/Select.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 
+const props = defineProps<{ readOnly?: boolean }>();
 const { t, locale } = useI18n();
 const appStore = useAppStore();
 
@@ -644,6 +647,7 @@ async function loadTemplateList() {
 }
 
 async function saveTemplate() {
+  if (props.readOnly) return;
   if (!canSave.value) {
     appStore.showError(t("admin.settings.emailTemplates.validationRequired"));
     return;
@@ -669,7 +673,7 @@ async function saveTemplate() {
 }
 
 async function refreshPreview() {
-  if (!canPreview.value) {
+  if (props.readOnly || !canPreview.value) {
     previewSubject.value = "";
     previewHtml.value = "";
     return;
@@ -692,12 +696,12 @@ async function refreshPreview() {
 }
 
 async function restoreOfficial() {
-  if (!selectedEvent.value || !selectedLocale.value) return;
+  if (props.readOnly || !selectedEvent.value || !selectedLocale.value) return;
   showRestoreConfirm.value = true;
 }
 
 async function confirmRestoreOfficial() {
-  if (!selectedEvent.value || !selectedLocale.value) return;
+  if (props.readOnly || !selectedEvent.value || !selectedLocale.value) return;
   showRestoreConfirm.value = false;
   restoring.value = true;
   try {

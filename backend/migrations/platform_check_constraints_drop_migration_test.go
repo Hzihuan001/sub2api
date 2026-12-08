@@ -23,11 +23,16 @@ func TestDropPlatformCheckConstraintsMigration(t *testing.T) {
 	require.NotContains(t, sql, "DROP CONSTRAINT IF EXISTS channel_monitor_request_templates_provider_check")
 }
 
-// The deployed custom 245 migration repairs the four platform CHECKs after the
-// historical custom merge. Later replacements must retain that complete set,
-// rather than restore an upstream-only whitelist that rejects existing rows.
+// Rebuilding a custom platform or provider CHECK must preserve values used by
+// deployed installations. The unmodified upstream 243 is guarded by a bridge
+// that installs the expanded monitor CHECKs first.
 func TestLaterPlatformConstraintsPreserveDeployedPlatformSet(t *testing.T) {
 	const droppedAt = "242_drop_platform_check_constraints.sql"
+	const preserveMonitors = "242z_preserve_custom_monitor_providers.sql"
+	const historicalRepair = "245_restore_full_platform_constraints.sql"
+	const reconcile = "9010_custom_reconcile_platform_constraints.sql"
+	require.Less(t, preserveMonitors, ollamaCloudMonitorProviderMigrationFile)
+	require.Less(t, historicalRepair, reconcile)
 	entries, err := fs.ReadDir(FS, ".")
 	require.NoError(t, err)
 	comments := regexp.MustCompile(`(?ms)/\*.*?\*/|--[^\n]*`)
@@ -42,7 +47,7 @@ func TestLaterPlatformConstraintsPreserveDeployedPlatformSet(t *testing.T) {
 		"channel_monitor_request_templates_provider_check": "provider",
 	}
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") || entry.Name() <= droppedAt {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") || entry.Name() <= droppedAt || entry.Name() == ollamaCloudMonitorProviderMigrationFile {
 			continue
 		}
 		t.Run(entry.Name(), func(t *testing.T) {
@@ -51,6 +56,15 @@ func TestLaterPlatformConstraintsPreserveDeployedPlatformSet(t *testing.T) {
 			sql := comments.ReplaceAll(content, nil)
 			checks := platformCheck.FindAllSubmatch(sql, -1)
 			require.Len(t, checks, len(addConstraint.FindAll(sql, -1)), "every replacement platform constraint must have a verifiable IN check")
+			if entry.Name() == preserveMonitors || entry.Name() == reconcile {
+				require.Len(t, checks, 2)
+				require.Contains(t, string(sql), "ADD CONSTRAINT channel_monitors_provider_check")
+				require.Contains(t, string(sql), "ADD CONSTRAINT channel_monitor_request_templates_provider_check")
+			}
+			if entry.Name() == reconcile {
+				require.Contains(t, string(sql), "DROP CONSTRAINT IF EXISTS user_platform_quotas_platform_check")
+				require.Contains(t, string(sql), "DROP CONSTRAINT IF EXISTS composite_model_routes_target_platform_check")
+			}
 			for _, check := range checks {
 				name := strings.ToLower(string(check[1]))
 				require.Equal(t, wantColumns[name], strings.ToLower(string(check[2])))
@@ -58,7 +72,12 @@ func TestLaterPlatformConstraintsPreserveDeployedPlatformSet(t *testing.T) {
 				for _, value := range strings.Split(string(check[3]), ",") {
 					platforms = append(platforms, strings.Trim(strings.TrimSpace(value), "'"))
 				}
-				require.ElementsMatch(t, wantPlatforms, platforms, "%s must retain the deployed full platform set", name)
+				for _, platform := range wantPlatforms {
+					require.Contains(t, platforms, platform, "%s must retain the deployed full platform set", name)
+				}
+				if entry.Name() == preserveMonitors || entry.Name() == reconcile {
+					require.Contains(t, platforms, "ollama_cloud")
+				}
 			}
 		})
 	}

@@ -1,6 +1,9 @@
 package service
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // openAIFailureReplayFacts contains normalized failure data only. Transport
 // adapters extract it before asking for retry metadata; this function never
@@ -9,6 +12,7 @@ type openAIFailureReplayFacts struct {
 	class                 openAIGatewayFailureClass
 	statusCode            int
 	requestScopedCapacity bool
+	capacityRetryAfter    time.Duration
 	requestBodyTooLarge   bool
 	accessStateFailure    bool
 	capacityClientMessage string
@@ -36,7 +40,8 @@ type openAIFailureReplayDecision struct {
 // error or rewrite the provider payload.
 func decideOpenAIFailureReplay(facts openAIFailureReplayFacts, state openAIFailureReplayState) openAIFailureReplayDecision {
 	decision := openAIFailureReplayDecision{
-		retryableOnSameAccount: state.sameAccountRetryAllowed || facts.requestScopedCapacity,
+		retryableOnSameAccount: state.sameAccountRetryAllowed ||
+			(facts.requestScopedCapacity && openAICapacityShedAllowsSameAccountRetry(facts.capacityRetryAfter)),
 		requestScopedTransient: facts.requestScopedCapacity,
 	}
 	if facts.class == openAIGatewayFailureCredential || facts.class == openAIGatewayFailureQuota ||

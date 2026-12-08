@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func TestGatewayFailureAttemptPassthroughMustIgnoreKnownLateTerminal(t *testing.
 	h.upstream.Send(`{"type":"response.completed","response":{"id":"r3","model":"gpt-5.1","usage":{"input_tokens":1,"output_tokens":1}}}`)
 	payload, err := readPassthroughLifecycleFrame(t, h.client, time.Second)
 	require.NoError(t, err)
-	require.Equal(t, late, string(payload), "known late frames must remain wire-compatible")
+	requireGatewayFailureIdentityClientFrame(t, late, payload)
 	payload, err = readPassthroughLifecycleFrame(t, h.client, time.Second)
 	require.NoError(t, err)
 	require.Equal(t, "response.completed", gjson.GetBytes(payload, "type").String())
@@ -85,7 +86,7 @@ func TestGatewayFailureAttemptPassthroughLateTerminalDoesNotDisarmNextTurnTimeou
 	h.upstream.Send(late)
 	payload, err := readPassthroughLifecycleFrame(t, h.client, time.Second)
 	require.NoError(t, err)
-	require.Equal(t, late, string(payload))
+	requireGatewayFailureIdentityClientFrame(t, late, payload)
 	_, err = readPassthroughLifecycleFrame(t, h.client, 3*time.Second)
 	var closeErr coderws.CloseError
 	require.ErrorAs(t, err, &closeErr)
@@ -185,7 +186,7 @@ func testGatewayFailureAttemptPassthroughAnonymousLaterFrame(t *testing.T, anony
 	h.upstream.Send(anonymous)
 	payload, err := readPassthroughLifecycleFrame(t, h.client, time.Second)
 	require.NoError(t, err)
-	require.Equal(t, anonymous, string(payload))
+	requireGatewayFailureIdentityClientFrame(t, anonymous, payload)
 	_, err = readPassthroughLifecycleFrame(t, h.client, time.Second)
 	var closeErr coderws.CloseError
 	require.ErrorAs(t, err, &closeErr)
@@ -282,8 +283,14 @@ func (h *gatewayFailureIdentityHarness) sendAndRead(t *testing.T, payload string
 	h.upstream.Send(payload)
 	actual, err := readPassthroughLifecycleFrame(t, h.client, time.Second)
 	require.NoError(t, err)
-	require.Equal(t, payload, string(actual), "identity observation must preserve raw frames")
+	requireGatewayFailureIdentityClientFrame(t, payload, actual)
 	h.repo.assertNoGlobalPause(t)
+}
+
+func requireGatewayFailureIdentityClientFrame(t *testing.T, upstream string, actual []byte) {
+	t.Helper()
+	want := strings.Replace(upstream, `"code":"server_is_overloaded"`, `"code":"server_error"`, 1)
+	require.Equal(t, want, string(actual), "the client receives the same frame with a retryable overload code")
 }
 
 func (h *gatewayFailureIdentityHarness) nextCompleted(t *testing.T) gatewayFailureIdentityCompletion {

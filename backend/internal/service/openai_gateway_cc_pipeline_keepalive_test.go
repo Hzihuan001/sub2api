@@ -54,7 +54,7 @@ func TestScanCCStreamWithKeepaliveWritesWhileUpstreamIsIdle(t *testing.T) {
 	resultCh := make(chan ccStreamScanState, 1)
 	go func() {
 		resultCh <- svc.scanCCStreamWithKeepalive(
-			c, resp, "cc fallback keepalive test", "fallback-request", time.Now(), nil,
+			c, resp, nil, "", "cc fallback keepalive test", "fallback-request", time.Now(), nil,
 		)
 	}()
 

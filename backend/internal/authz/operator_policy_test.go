@@ -104,3 +104,44 @@ func TestExpandedModuleAndSettingsPermissionsAreDefaultDenyAndConfigurable(t *te
 	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodGet, "/api/v1/admin/settings/email-templates", policy))
 	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodPost, "/api/v1/admin/settings/email-template-preview", policy))
 }
+
+func TestSettingsBackupPermissionDoesNotGrantBackupAPIAccess(t *testing.T) {
+	policy := FailClosedOperatorPolicy()
+	policy.Permissions[string(PermissionSettingsBackupRead)] = true
+	policy.Permissions[string(PermissionSettingsBackupWrite)] = true
+	require.False(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodGet, "/api/v1/admin/backups/:id/download-url", policy))
+	require.False(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodPost, "/api/v1/admin/backups/:id/restore", policy))
+	policy.Permissions[string(PermissionBackupsRead)] = true
+	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodGet, "/api/v1/admin/backups", policy))
+	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodGet, "/api/v1/admin/backups/s3-config", policy))
+	require.False(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodPost, "/api/v1/admin/backups", policy))
+	policy.Permissions[string(PermissionBackupsWrite)] = true
+	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodDelete, "/api/v1/admin/backups/:id", policy))
+}
+
+func TestSettingsEntryIsAvailableWithScopedReadPermission(t *testing.T) {
+	policy := FailClosedOperatorPolicy()
+	policy.Permissions[string(PermissionSettingsGatewayRead)] = true
+	require.True(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodGet, "/api/v1/admin/settings", policy))
+	require.False(t, CanAccessRouteWithPolicy(domain.RoleOperator, http.MethodPut, "/api/v1/admin/settings", policy))
+}
+
+func TestAdminAPIKeyRoutesRemainAdminOnly(t *testing.T) {
+	policy := DefaultOperatorPolicy()
+	policy.Permissions[string(PermissionSettingsSecurityRead)] = true
+	policy.Permissions[string(PermissionSettingsSecurityWrite)] = true
+
+	for _, route := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/admin/settings/admin-api-key"},
+		{http.MethodPost, "/api/v1/admin/settings/admin-api-key/regenerate"},
+		{http.MethodDelete, "/api/v1/admin/settings/admin-api-key"},
+		{http.MethodPost, "/api/v1/admin/settings/admin-api-keys"},
+		{http.MethodPut, "/api/v1/admin/settings/admin-api-keys/:id"},
+		{http.MethodDelete, "/api/v1/admin/settings/admin-api-keys/:id"},
+	} {
+		require.False(t, CanAccessRouteWithPolicy(domain.RoleOperator, route.method, route.path, policy), "%s %s", route.method, route.path)
+	}
+}

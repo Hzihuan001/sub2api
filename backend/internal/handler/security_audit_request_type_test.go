@@ -15,8 +15,10 @@ func TestSecurityAuditRequestUsesUsageRequestType(t *testing.T) {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
 		setOpsEndpointContext(c, "", raw)
-		request := buildSecurityAuditRequest(c, nil, middleware2.AuthSubject{UserID: 7},
-			"openai_responses", "test-model", []byte(`{"input":"hello"}`), "http")
+		body := []byte(`{"input":"hello"}`)
+		legacyInput := buildContentModerationInput(c, nil, middleware2.AuthSubject{UserID: 7},
+			"openai_responses", "test-model", body)
+		request := buildSecurityAuditRequestFromLegacy(c, nil, legacyInput, body, "http")
 		require.Equal(t, service.RequestTypeFromInt16(raw).String(), request.RequestType)
 	}
 }

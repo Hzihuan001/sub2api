@@ -9,7 +9,7 @@
       </div>
 
       <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
+      <form v-else-if="settingsTabs.length" @submit.prevent="saveSettings" class="space-y-6" novalidate>
         <!-- Tab Navigation -->
         <div class="settings-tabs-shell">
           <nav
@@ -47,7 +47,7 @@
         <fieldset :disabled="settingsReadOnly" class="contents">
 
         <!-- Tab: Security — Admin API Key -->
-        <div v-if="settingsTabVisible('security')" v-show="activeTab === 'security'" class="space-y-6">
+        <div v-if="authStore.isAdmin" v-show="activeTab === 'security'" class="space-y-6">
           <!-- Admin API Key Settings -->
           <div class="card">
             <div
@@ -204,7 +204,7 @@
         <!-- /Tab: Security — Admin API Key -->
 
         <!-- Tab: Gateway -->
-        <div v-if="settingsTabVisible('gateway')" v-show="activeTab === 'gateway'" class="space-y-6">
+        <fieldset v-if="canReadSettingsTab('gateway')" v-show="activeTab === 'gateway'" :disabled="!canWriteSettingsTab('gateway')" class="space-y-6">
           <!-- Rate Limit Cooldown (429) Settings -->
           <div class="card">
             <div
@@ -971,7 +971,7 @@
             </div>
           </div>
           <!-- OpenAI Fast/Flex Policy Settings -->
-          <div class="card">
+          <fieldset :disabled="!canSaveFullSettings" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -1318,14 +1318,14 @@
                 </p>
               </div>
             </div>
-          </div>
-        </div>
+          </fieldset>
+        </fieldset>
         <!-- /Tab: Gateway -->
 
         <!-- Tab: Security — Registration, Turnstile, LinuxDo -->
         <div v-if="settingsTabVisible('security')" v-show="activeTab === 'security'" class="space-y-6">
           <!-- Registration Settings -->
-          <div class="card">
+          <fieldset :disabled="!canSaveFullSettings" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -1452,9 +1452,6 @@
                   v-model="form.registration_email_domain_quota_enabled"
                 />
               </div>
-
-              <!-- Exact Email Blacklist -->
-              <RegistrationEmailBlacklistEditor />
 
               <!-- Promo Code -->
               <div
@@ -1657,10 +1654,10 @@
                 />
               </div>
             </div>
-          </div>
+          </fieldset>
 
           <!-- API Key IP ACL Settings -->
-          <div class="card">
+          <fieldset :disabled="!canSaveFullSettings" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -1744,10 +1741,17 @@
                 </p>
               </div>
             </div>
-          </div>
+          </fieldset>
+
+          <fieldset :disabled="!canWriteSettingsTab('security')" class="contents">
+            <RegistrationEmailBlacklistEditor
+              :read-only="!canWriteSettingsTab('security')"
+              :can-manage-users="authStore.isAdmin"
+            />
+          </fieldset>
 
           <!-- Panel API Rate Limit Settings -->
-          <div class="card">
+          <fieldset v-if="canReadSettingsTab('security')" :disabled="!canWriteSettingsTab('security')" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -1935,8 +1939,9 @@
                 </div>
               </template>
             </div>
-          </div>
+          </fieldset>
 
+          <fieldset :disabled="!canSaveFullSettings" class="contents">
           <!-- 人机验证 Settings -->
           <div class="card">
             <div
@@ -3723,6 +3728,7 @@
               </div>
             </div>
           </div>
+          </fieldset>
         </div>
         <!-- /Tab: Security — Registration, Turnstile, LinuxDo, OIDC -->
 
@@ -4344,6 +4350,7 @@
 
         <!-- Tab: Gateway — Claude Code, Scheduling -->
         <div v-if="settingsTabVisible('gateway')" v-show="activeTab === 'gateway'" class="space-y-6">
+          <fieldset :disabled="!canSaveFullSettings" class="contents">
           <!-- Claude Code Settings -->
           <div class="card">
             <div
@@ -4644,8 +4651,10 @@
             </div>
           </div>
 
+          </fieldset>
+
           <!-- Upstream Billing Probe Settings -->
-          <div class="card" data-testid="upstream-billing-probe-settings">
+          <fieldset v-if="canReadGatewayAccountSettings" :disabled="!canWriteGatewayAccountSettings" class="card" data-testid="upstream-billing-probe-settings">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -4728,10 +4737,10 @@
                 </div>
               </template>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Ollama Cloud Usage Settings -->
-          <div class="card" data-testid="ollama-cloud-usage-global-settings">
+          <fieldset v-if="canReadGatewayAccountSettings" :disabled="!canWriteGatewayAccountSettings" class="card" data-testid="ollama-cloud-usage-global-settings">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
               <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.ollamaCloudUsage.title") }}
@@ -4812,10 +4821,10 @@
                 </div>
               </template>
             </div>
-          </div>
+          </fieldset>
 
           <!-- OpenCode Go Usage Settings -->
-          <div class="card" data-testid="opencode-go-usage-global-settings">
+          <fieldset v-if="canReadGatewayAccountSettings" :disabled="!canWriteGatewayAccountSettings" class="card" data-testid="opencode-go-usage-global-settings">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
               <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
                 {{ t("admin.settings.opencodeGoUsage.title") }}
@@ -4896,8 +4905,9 @@
                 </div>
               </template>
             </div>
-          </div>
+          </fieldset>
 
+          <fieldset :disabled="!canSaveFullSettings" class="contents">
           <!-- Gateway Scheduling Settings -->
           <div class="card">
             <div
@@ -5821,8 +5831,10 @@
             </div>
           </div>
 
+          </fieldset>
+
           <!-- Web Search Emulation -->
-          <div class="card">
+          <fieldset v-if="canReadSettingsTab('gateway')" :disabled="!canWriteSettingsTab('gateway') || webSearchSavedConfig === null" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -5846,7 +5858,7 @@
                     {{ t("admin.settings.webSearchEmulation.enabledHint") }}
                   </p>
                 </div>
-                <Toggle v-model="webSearchConfig.enabled" />
+                <Toggle v-model="webSearchConfig.enabled" data-testid="web-search-enabled" />
               </div>
 
               <!-- Providers -->
@@ -6157,8 +6169,10 @@
                           t("admin.settings.webSearchEmulation.proxy")
                         }}</label>
                         <ProxySelector
+                          v-if="authStore.canOperator('proxies.read')"
                           v-model="provider.proxy_id"
                           :proxies="webSearchProxies"
+                          :allow-test="authStore.canOperator('proxies.write')"
                         />
                       </div>
                       <button
@@ -6172,8 +6186,13 @@
                   </div>
                 </div>
               </div>
+              <div v-if="canWriteSettingsTab('gateway')" class="flex justify-end">
+                <button type="button" class="btn btn-primary btn-sm" data-testid="web-search-save" :disabled="!webSearchHasChanges || webSearchSaving" @click="saveWebSearchConfig">
+                  {{ t("common.save") }}
+                </button>
+              </div>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Web Search Test Dialog -->
           <div
@@ -6259,7 +6278,7 @@
           </div>
 
         <!-- Usage Records Settings -->
-        <div class="card">
+        <fieldset :disabled="!canSaveFullSettings" class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.usageRecords.title') }}
@@ -6285,7 +6304,7 @@
               </label>
             </div>
           </div>
-        </div>
+        </fieldset>
         </div>
         <!-- /Tab: Gateway — Claude Code, Scheduling -->
 
@@ -7548,7 +7567,7 @@
               </div>
 
               <!-- 专属用户管理 -->
-              <div class="border-t border-gray-100 pt-6 dark:border-dark-700">
+              <div v-if="authStore.canOperator('affiliates.read')" class="border-t border-gray-100 pt-6 dark:border-dark-700">
                 <div class="mb-3 flex items-center justify-between">
                   <div>
                     <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
@@ -7559,6 +7578,7 @@
                     </p>
                   </div>
                   <button
+                    v-if="authStore.canOperator('affiliates.write')"
                     type="button"
                     class="btn btn-primary btn-sm"
                     @click="openAffiliateModal(null)"
@@ -7576,7 +7596,7 @@
                     @input="onAffiliateSearchInput"
                   />
                   <button
-                    v-if="affiliateState.selected.length > 0"
+                    v-if="authStore.canOperator('affiliates.write') && affiliateState.selected.length > 0"
                     type="button"
                     class="btn btn-secondary btn-sm"
                     @click="openAffiliateBatchModal"
@@ -7636,7 +7656,7 @@
                           <span v-else class="text-gray-400">{{ t('admin.settings.features.affiliate.customUsers.useGlobal') }}</span>
                         </td>
                         <td class="px-3 py-2 text-sm">
-                          <div class="flex items-center gap-2">
+                          <div v-if="authStore.canOperator('affiliates.write')" class="flex items-center gap-2">
                             <button type="button" class="text-primary-600 hover:underline" @click="openAffiliateModal(entry)">
                               {{ t('common.edit') }}
                             </button>
@@ -8398,7 +8418,7 @@
 
           <!-- Provider Management -->
           <PaymentProviderList
-            v-if="form.payment_enabled"
+            v-if="authStore.isAdmin && form.payment_enabled"
             :providers="providers"
             :loading="providersLoading"
             :can-create="hasAnyPaymentTypeEnabled"
@@ -8438,7 +8458,7 @@
           </div>
 
           <!-- SMTP Settings - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <fieldset v-if="form.email_verify_enabled" :disabled="!canSaveFullSettings" class="card">
             <div
               class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -8451,6 +8471,7 @@
                 </p>
               </div>
               <button
+                v-if="canWriteSettingsTab('email')"
                 type="button"
                 @click="testSmtpConnection"
                 :disabled="testingSmtp || loadFailed"
@@ -8598,10 +8619,10 @@
                 <Toggle v-model="form.smtp_use_tls" />
               </div>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Send Test Email - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <div v-if="form.email_verify_enabled && canWriteSettingsTab('email')" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -8668,7 +8689,7 @@
           </div>
 
           <!-- 订阅到期提醒 -->
-          <div class="card">
+          <fieldset :disabled="!canSaveFullSettings" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -8694,10 +8715,11 @@
                 <Toggle v-model="form.subscription_expiry_notify_enabled" />
               </div>
             </div>
-          </div>
+          </fieldset>
 
-          <EmailTemplateEditor />
+          <EmailTemplateEditor :read-only="!canWriteSettingsTab('email')" />
 
+          <fieldset :disabled="!canSaveFullSettings" class="contents">
           <!-- Balance Low Notification -->
           <div class="card">
             <div
@@ -8833,6 +8855,7 @@
               </div>
             </div>
           </div>
+          </fieldset>
         </div>
         <!-- /Tab: Email -->
 
@@ -8851,7 +8874,7 @@
         </template>
 
         <!-- Save Button -->
-        <div v-show="isBuiltInSettingsTab(activeTab) && activeTab !== 'backup'" class="flex justify-end settings-save-dock">
+        <div v-if="canSaveFullSettings && isBuiltInSettingsTab(activeTab) && activeTab !== 'backup'" class="flex justify-end settings-save-dock">
           <button
             type="submit"
             :disabled="saving || loadFailed"
@@ -9110,6 +9133,15 @@ const customSettingsTabs = computed<SettingsTabEntry[]>(() => {
 });
 const allSettingsTabEntries = computed(() => [...allSettingsTabs, ...customSettingsTabs.value]);
 const settingsTabs = computed(() => allSettingsTabEntries.value.filter((tab) => settingsTabVisible(tab.key)));
+const canSaveFullSettings = computed(() =>
+  authStore.isAdmin || authStore.canOperator("settings.write"),
+);
+const canReadGatewayAccountSettings = computed(() =>
+  canReadSettingsTab("gateway") && authStore.canOperator("accounts.read"),
+);
+const canWriteGatewayAccountSettings = computed(() =>
+  canReadGatewayAccountSettings.value && canWriteSettingsTab("gateway") && authStore.canOperator("accounts.write"),
+);
 
 function isBuiltInSettingsTab(tab: SettingsTab): tab is BuiltInSettingsTab {
   return Object.prototype.hasOwnProperty.call(settingsTabPermission, tab);
@@ -9121,10 +9153,23 @@ function customSettingsTab(tab: SettingsTab): CustomSettingsTab | undefined {
 
 function settingsTabVisible(tab: SettingsTab): boolean {
   if (isBuiltInSettingsTab(tab)) {
-    return authStore.isAdmin || authStore.canOperator("settings.read") || authStore.canOperator(settingsTabPermission[tab]);
+    if (tab === "backup") {
+      return authStore.isAdmin || (
+        canReadSettingsTab("backup") && authStore.canOperator("backups.read")
+      );
+    }
+    return canReadSettingsTab(tab);
   }
   const custom = customSettingsTab(tab);
   return !!custom && getCustomSettingsAccess(custom, authStore).canRead;
+}
+
+function canReadSettingsTab(tab: BuiltInSettingsTab): boolean {
+  return authStore.isAdmin || authStore.canOperator(settingsTabPermission[tab]);
+}
+
+function canWriteSettingsTab(tab: BuiltInSettingsTab): boolean {
+  return authStore.isAdmin || authStore.canOperator(settingsTabWritePermission[tab]);
 }
 
 function customSettingsReadOnly(tab: CustomSettingsTab): boolean {
@@ -9136,7 +9181,13 @@ function settingsTabReadOnly(tab: SettingsTab): boolean {
     const custom = customSettingsTab(tab);
     return !custom || customSettingsReadOnly(custom);
   }
-  return authStore.isOperator && !authStore.canOperator("settings.write") && !authStore.canOperator(settingsTabWritePermission[tab]);
+  if (tab === "backup") {
+    return !canWriteSettingsTab(tab) || !authStore.canOperator("backups.write");
+  }
+  if (tab === "gateway" || tab === "security" || tab === "email") {
+    return !canSaveFullSettings.value && !canWriteSettingsTab(tab);
+  }
+  return !canSaveFullSettings.value;
 }
 const settingsReadOnly = computed(() => settingsTabReadOnly(activeTab.value));
 watch(settingsTabs, (tabs) => {
@@ -10330,6 +10381,11 @@ const webSearchConfig = reactive<WebSearchEmulationConfig>({
   enabled: false,
   providers: [],
 });
+const webSearchSavedConfig = ref<string | null>(null);
+const webSearchSaving = ref(false);
+const webSearchHasChanges = computed(() =>
+  webSearchSavedConfig.value !== null && JSON.stringify(webSearchConfig) !== webSearchSavedConfig.value,
+);
 
 const expandedProviders = reactive<Record<number, boolean>>({});
 const apiKeyVisible = reactive<Record<number, boolean>>({});
@@ -10453,13 +10509,16 @@ async function loadWebSearchConfig() {
   try {
     const [resp, proxiesResp] = await Promise.all([
       adminAPI.settings.getWebSearchEmulationConfig(),
-      adminAPI.proxies.list().catch(() => ({ items: [] as Proxy[] })),
+      authStore.canOperator("proxies.read")
+        ? adminAPI.proxies.list().catch(() => null)
+        : null,
     ]);
     if (resp) {
       webSearchConfig.enabled = resp.enabled || false;
       webSearchConfig.providers = resp.providers || [];
+      webSearchSavedConfig.value = JSON.stringify(webSearchConfig);
     }
-    webSearchProxies.value = proxiesResp.items || [];
+    webSearchProxies.value = proxiesResp?.items || [];
   } catch (err: unknown) {
     // 404 is expected when config hasn't been created yet; show error for other failures
     const status = (err as { status?: number })?.status;
@@ -10469,7 +10528,9 @@ async function loadWebSearchConfig() {
   }
 }
 
-async function saveWebSearchConfig(): Promise<boolean> {
+async function saveWebSearchConfig() {
+  if (!canWriteSettingsTab("gateway") || !webSearchHasChanges.value || webSearchSaving.value) return;
+  webSearchSaving.value = true;
   try {
     for (const p of webSearchConfig.providers) {
       const raw = p.quota_limit;
@@ -10477,7 +10538,7 @@ async function saveWebSearchConfig(): Promise<boolean> {
         appStore.showError(
           t("admin.settings.webSearchEmulation.quotaLimitMustBePositive"),
         );
-        return false;
+        return;
       }
     }
     const providers = webSearchConfig.providers.map(
@@ -10486,14 +10547,18 @@ async function saveWebSearchConfig(): Promise<boolean> {
         quota_limit: Number(p.quota_limit) > 0 ? Number(p.quota_limit) : null,
       }),
     );
-    await adminAPI.settings.updateWebSearchEmulationConfig({
+    const updated = await adminAPI.settings.updateWebSearchEmulationConfig({
       enabled: webSearchConfig.enabled,
       providers,
     });
-    return true;
+    webSearchConfig.enabled = updated.enabled;
+    webSearchConfig.providers = updated.providers ?? [];
+    webSearchSavedConfig.value = JSON.stringify(webSearchConfig);
+    appStore.showSuccess(t("admin.settings.settingsSaved"));
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t("common.error")));
-    return false;
+  } finally {
+    webSearchSaving.value = false;
   }
 }
 
@@ -11252,9 +11317,6 @@ async function loadSettings() {
         }));
       openaiFastPolicyLoaded.value = true;
     }
-
-    // Load web search emulation config separately
-    await loadWebSearchConfig();
   } catch (error: unknown) {
     loadFailed.value = true;
     appStore.showError(
@@ -11353,7 +11415,8 @@ const siteBillingModeHint = computed(() =>
 
 async function saveSettings() {
   // Custom panels own their save contract; nested submit must not save host settings.
-  if (!isBuiltInSettingsTab(activeTab.value) || settingsReadOnly.value) return;
+  if (!isBuiltInSettingsTab(activeTab.value) || activeTab.value === "backup" ||
+      !canSaveFullSettings.value || saving.value || loading.value || loadFailed.value) return;
   saving.value = true;
   try {
     const normalizedTableDefaultPageSize = Math.floor(
@@ -11959,14 +12022,14 @@ async function saveSettings() {
         }));
       openaiFastPolicyLoaded.value = true;
     }
-    // Save web search emulation config separately (errors handled internally)
-    const wsOk = await saveWebSearchConfig();
     // Refresh cached settings so sidebar/header update immediately
-    await appStore.fetchPublicSettings(true);
-    await adminSettingsStore.fetch(true);
-    if (wsOk) {
-      appStore.showSuccess(t("admin.settings.settingsSaved"));
-    }
+    await Promise.allSettled([
+      appStore.fetchPublicSettings(true),
+      authStore.isAdmin
+        ? adminSettingsStore.fetch(true)
+        : authStore.canOperator("ops.read") ? adminSettingsStore.fetchOpsCapabilities(true) : undefined,
+    ]);
+    appStore.showSuccess(t("admin.settings.settingsSaved"));
   } catch (error: unknown) {
     // 用户取消 step-up 验证：静默返回，不弹错误
     if (isStepUpCancelled(error)) {
@@ -12070,13 +12133,14 @@ async function loadAdminApiKey() {
 async function createAdminApiKey() {
   adminApiKeyOperating.value = true;
   try {
-    const result = await adminAPI.settings.regenerateAdminApiKey();
+    const result = await settingsStepUp.run(() => adminAPI.settings.regenerateAdminApiKey());
     newAdminApiKey.value = result.key;
     adminApiKeyExists.value = true;
     adminApiKeyMasked.value =
       result.key.substring(0, 10) + "..." + result.key.slice(-4);
     appStore.showSuccess(t("admin.settings.adminApiKey.keyGenerated"));
   } catch (error: unknown) {
+    if (isStepUpCancelled(error)) return;
     appStore.showError(extractApiErrorMessage(error, t("common.error")));
   } finally {
     adminApiKeyOperating.value = false;
@@ -12092,12 +12156,13 @@ async function deleteAdminApiKey() {
   if (!confirm(t("admin.settings.adminApiKey.deleteConfirm"))) return;
   adminApiKeyOperating.value = true;
   try {
-    await adminAPI.settings.deleteAdminApiKey();
+    await settingsStepUp.run(() => adminAPI.settings.deleteAdminApiKey());
     adminApiKeyExists.value = false;
     adminApiKeyMasked.value = "";
     newAdminApiKey.value = "";
     appStore.showSuccess(t("admin.settings.adminApiKey.keyDeleted"));
   } catch (error: unknown) {
+    if (isStepUpCancelled(error)) return;
     appStore.showError(extractApiErrorMessage(error, t("common.error")));
   } finally {
     adminApiKeyOperating.value = false;
@@ -12922,18 +12987,33 @@ async function handleDeleteProvider() {
 }
 
 onMounted(() => {
+  if (!settingsTabs.value.some((tab) => isBuiltInSettingsTab(tab.key) && tab.key !== "backup")) {
+    loading.value = false;
+    return;
+  }
   loadSettings();
-  loadSubscriptionGroups();
-  loadAdminApiKey();
-  loadUpstreamBillingProbeSettings();
-  loadOllamaCloudUsageSettings();
-  loadOpenCodeGoUsageSettings();
-  loadRateLimit429CooldownSettings();
-  loadPanelRateLimitSettings();
-  loadStreamTimeoutSettings();
-  loadRectifierSettings();
-  loadBetaPolicySettings();
-  loadProviders();
+  if (settingsTabVisible("users") && (authStore.isAdmin || authStore.canOperator("users.support"))) {
+    loadSubscriptionGroups();
+  }
+  if (authStore.isAdmin) {
+    loadAdminApiKey();
+    loadProviders();
+  }
+  if (canReadSettingsTab("security")) {
+    loadPanelRateLimitSettings();
+  }
+  if (canReadSettingsTab("gateway")) {
+    loadWebSearchConfig();
+    loadRateLimit429CooldownSettings();
+    loadStreamTimeoutSettings();
+    loadRectifierSettings();
+    loadBetaPolicySettings();
+  }
+  if (canReadGatewayAccountSettings.value) {
+    loadUpstreamBillingProbeSettings();
+    loadOllamaCloudUsageSettings();
+    loadOpenCodeGoUsageSettings();
+  }
 });
 
 // =========================
@@ -13283,7 +13363,7 @@ async function submitAffiliateBatchModal() {
 watch(
   () => form.affiliate_enabled,
   (enabled, prev) => {
-    if (enabled && !prev) {
+    if (enabled && !prev && settingsTabVisible("features") && authStore.canOperator("affiliates.read")) {
       loadAffiliateUsers();
     }
   },

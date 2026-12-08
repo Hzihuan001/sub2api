@@ -44,12 +44,12 @@ type openAIProxyStreamCircuitEntry struct {
 	lastTouched   time.Time
 }
 
-// openAIProxyStreamCircuitKey keeps observations for a shared proxy (or direct
-// account) independent per OpenAI-compatible platform. A zero platform is a
-// legacy wildcard used by older callers/tests and applies to every platform.
+// openAIProxyStreamCircuitKey scopes observations to one account and its proxy,
+// if any, on an OpenAI-compatible platform. An empty platform is a wildcard.
 type openAIProxyStreamCircuitKey struct {
-	id       int64
-	platform string
+	accountID int64
+	proxyID   int64
+	platform  string
 }
 
 func normalizeOpenAIStreamCircuitPlatform(platform string) string {
@@ -145,15 +145,10 @@ func (s *OpenAIGatewayService) getOpenAIAccountStreamCircuit() *openAIProxyStrea
 	return s.openaiAccountStreamCircuit
 }
 
-func (c *openAIProxyStreamCircuit) recordFailure(proxyID int64, now time.Time) (bool, time.Time) {
-	return c.recordFailureForPlatform(proxyID, "", now)
-}
-
-func (c *openAIProxyStreamCircuit) recordFailureForPlatform(proxyID int64, platform string, now time.Time) (bool, time.Time) {
-	if c == nil || c.settings.disabled || proxyID <= 0 {
+func (c *openAIProxyStreamCircuit) recordFailure(key openAIProxyStreamCircuitKey, now time.Time) (bool, time.Time) {
+	if c == nil || c.settings.disabled || key.accountID <= 0 {
 		return false, time.Time{}
 	}
-	key := openAIProxyStreamCircuitKey{id: proxyID, platform: normalizeOpenAIStreamCircuitPlatform(platform)}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -191,21 +186,17 @@ func (c *openAIProxyStreamCircuit) recordFailureForPlatform(proxyID int64, platf
 	return tripped, entry.blockedUntil
 }
 
-func (c *openAIProxyStreamCircuit) recordSuccess(proxyID int64) bool {
-	return c.recordSuccessForPlatform(proxyID, "")
-}
-
-func (c *openAIProxyStreamCircuit) recordSuccessForPlatform(proxyID int64, platform string) bool {
-	if c == nil || proxyID <= 0 {
+func (c *openAIProxyStreamCircuit) recordSuccess(key openAIProxyStreamCircuitKey) bool {
+	if c == nil || key.accountID <= 0 {
 		return false
 	}
-	platform = normalizeOpenAIStreamCircuitPlatform(platform)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	keys := []openAIProxyStreamCircuitKey{{id: proxyID, platform: platform}}
-	if platform != "" {
+	keys := []openAIProxyStreamCircuitKey{key}
+	if key.platform != "" {
 		// A legacy wildcard observation remains valid for all platforms.
-		keys = append(keys, openAIProxyStreamCircuitKey{id: proxyID})
+		key.platform = ""
+		keys = append(keys, key)
 	}
 	for _, key := range keys {
 		if _, ok := c.entries[key]; !ok {
@@ -217,20 +208,16 @@ func (c *openAIProxyStreamCircuit) recordSuccessForPlatform(proxyID int64, platf
 	return false
 }
 
-func (c *openAIProxyStreamCircuit) isBlocked(proxyID int64, now time.Time) bool {
-	return c.isBlockedForPlatform(proxyID, "", now)
-}
-
-func (c *openAIProxyStreamCircuit) isBlockedForPlatform(proxyID int64, platform string, now time.Time) bool {
-	if c == nil || c.settings.disabled || proxyID <= 0 {
+func (c *openAIProxyStreamCircuit) isBlocked(key openAIProxyStreamCircuitKey, now time.Time) bool {
+	if c == nil || c.settings.disabled || key.accountID <= 0 {
 		return false
 	}
-	platform = normalizeOpenAIStreamCircuitPlatform(platform)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	keys := []openAIProxyStreamCircuitKey{{id: proxyID, platform: platform}}
-	if platform != "" {
-		keys = append(keys, openAIProxyStreamCircuitKey{id: proxyID})
+	keys := []openAIProxyStreamCircuitKey{key}
+	if key.platform != "" {
+		key.platform = ""
+		keys = append(keys, key)
 	}
 	for _, key := range keys {
 		entry, ok := c.entries[key]
@@ -246,10 +233,10 @@ func (c *openAIProxyStreamCircuit) isBlockedForPlatform(proxyID int64, platform 
 	return false
 }
 
-// activeBlockCount reports how many proxies are currently quarantined. It
-// gates the fail-open retry: a "no available accounts" selection result only
-// warrants a second, quarantine-blind pass when the circuit is actually
-// withholding capacity.
+// activeBlockCount reports how many account+proxy pairs are currently
+// quarantined. It gates the fail-open retry: a "no available accounts"
+// selection result only warrants a second, quarantine-blind pass when the
+// circuit is actually withholding capacity.
 func (c *openAIProxyStreamCircuit) activeBlockCount(now time.Time) int {
 	return c.activeBlockCountForPlatform(now, "")
 }
@@ -262,7 +249,7 @@ func (c *openAIProxyStreamCircuit) activeBlockCountForPlatform(now time.Time, pl
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	count := 0
-	seen := make(map[int64]struct{})
+	seen := make(map[openAIProxyStreamCircuitKey]struct{})
 	for key, entry := range c.entries {
 		if platform != "" && key.platform != "" && key.platform != platform {
 			continue
@@ -270,10 +257,11 @@ func (c *openAIProxyStreamCircuit) activeBlockCountForPlatform(now time.Time, pl
 		if entry.blockedUntil.IsZero() || !now.Before(entry.blockedUntil) {
 			continue
 		}
-		if _, exists := seen[key.id]; exists {
+		key.platform = ""
+		if _, exists := seen[key]; exists {
 			continue
 		}
-		seen[key.id] = struct{}{}
+		seen[key] = struct{}{}
 		count++
 	}
 	return count
@@ -296,21 +284,14 @@ func (c *openAIProxyStreamCircuit) ensureCapacityLocked(now time.Time) {
 	var oldestKey openAIProxyStreamCircuitKey
 	var oldest time.Time
 	for key, entry := range c.entries {
-		if oldestKey.id == 0 || entry.lastTouched.Before(oldest) {
+		if oldestKey.accountID == 0 || entry.lastTouched.Before(oldest) {
 			oldestKey = key
 			oldest = entry.lastTouched
 		}
 	}
-	if oldestKey.id > 0 {
+	if oldestKey.accountID > 0 {
 		delete(c.entries, oldestKey)
 	}
-}
-
-func openAIProxyStreamCircuitProxyID(account *Account) (int64, bool) {
-	if account == nil || !account.IsOpenAICompatible() || account.ProxyID == nil || *account.ProxyID <= 0 {
-		return 0, false
-	}
-	return *account.ProxyID, true
 }
 
 // openAIAccountStreamCircuitID identifies a direct API-key endpoint. OAuth
@@ -335,14 +316,19 @@ func isOpenAIStreamCircuitPlatform(platform string) bool {
 	}
 }
 
-func (s *OpenAIGatewayService) openAIStreamCircuitForAccount(account *Account) (*openAIProxyStreamCircuit, int64, string, bool) {
-	if proxyID, ok := openAIProxyStreamCircuitProxyID(account); ok {
-		return s.getOpenAIProxyStreamCircuit(), proxyID, "proxy", true
+func (s *OpenAIGatewayService) openAIStreamCircuitForAccount(account *Account) (*openAIProxyStreamCircuit, openAIProxyStreamCircuitKey, string, bool) {
+	if account == nil || account.ID <= 0 || !account.IsOpenAICompatible() {
+		return nil, openAIProxyStreamCircuitKey{}, "", false
 	}
-	if accountID, ok := openAIAccountStreamCircuitID(account); ok {
-		return s.getOpenAIAccountStreamCircuit(), accountID, "account", true
+	key := openAIProxyStreamCircuitKey{accountID: account.ID, platform: normalizeOpenAIStreamCircuitPlatform(account.Platform)}
+	if account.ProxyID != nil && *account.ProxyID > 0 {
+		key.proxyID = *account.ProxyID
+		return s.getOpenAIProxyStreamCircuit(), key, "proxy", true
 	}
-	return nil, 0, "", false
+	if _, ok := openAIAccountStreamCircuitID(account); ok {
+		return s.getOpenAIAccountStreamCircuit(), key, "account", true
+	}
+	return nil, openAIProxyStreamCircuitKey{}, "", false
 }
 
 func (s *OpenAIGatewayService) recordOpenAIProxyStreamDisconnect(account *Account, streamErr error, upstreamRequestID string) {
@@ -350,7 +336,7 @@ func (s *OpenAIGatewayService) recordOpenAIProxyStreamDisconnect(account *Accoun
 	if !ok || circuit == nil || streamErr == nil || errors.Is(streamErr, context.Canceled) || errors.Is(streamErr, context.DeadlineExceeded) {
 		return
 	}
-	tripped, until := circuit.recordFailureForPlatform(key, account.Platform, time.Now())
+	tripped, until := circuit.recordFailure(key, time.Now())
 	if !tripped {
 		return
 	}
@@ -362,7 +348,7 @@ func (s *OpenAIGatewayService) recordOpenAIProxyStreamDisconnect(account *Accoun
 		zap.String("error", sanitizeUpstreamErrorMessage(streamErr.Error())),
 	}
 	if keyType == "proxy" {
-		fields = append(fields, zap.Int64("proxy_id", key))
+		fields = append(fields, zap.Int64("proxy_id", key.proxyID))
 	}
 	// Keep the historical log event name so existing dashboards/alerts continue
 	// to match; circuit_key_type distinguishes the new direct-account case.
@@ -374,7 +360,7 @@ func (s *OpenAIGatewayService) clearOpenAIProxyStreamDisconnect(account *Account
 	if !ok || circuit == nil {
 		return
 	}
-	circuit.recordSuccessForPlatform(key, account.Platform)
+	circuit.recordSuccess(key)
 }
 
 // openAIProxyStreamQuarantineBypassKey marks a selection pass that must ignore
@@ -403,7 +389,7 @@ func (s *OpenAIGatewayService) isOpenAIProxyStreamQuarantined(ctx context.Contex
 	if openAIProxyStreamQuarantineBypassed(ctx) {
 		return false
 	}
-	return circuit.isBlockedForPlatform(key, account.Platform, time.Now())
+	return circuit.isBlocked(key, time.Now())
 }
 
 func (s *OpenAIGatewayService) activeOpenAIStreamCircuitBlockCount(now time.Time, platform string) int {
