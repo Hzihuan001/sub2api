@@ -6,7 +6,13 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
-## Current production versions (2026-12-03)
+## Current production versions (2026-12-09)
+
+Main and L1 run `0.2.28-custom.1` at `ghcr.io/hzihuan001/sub2api@sha256:f814032f47ab4a6a5c839082f5c46c0f2f26acae182d171bfc80570cd68ff70e` from commit `49432ac28b8e08b1e9b37a78806caa0b430610da`. Both sites passed local and public health and page checks, anonymous API permission checks, and migration ledger verification. Post-release usage logs confirmed live inference and image generation on both sites. The verified pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.1-20261208T201355Z`. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md)
+
+Main has 24 active image slots and 84 waiting slots. L1 has 22 active image slots and 78 waiting slots. Both use a 1200-second queue timeout and a 512 MiB request-body memory budget. Main's active and waiting limits should each be at least as high as L1's. Direct requests and L1 forwards share the main site's active slots. Drain both sites before restarting main because L1 forwards over the private network. The configuration backup is `/opt/sub2api-backups/v0.2.28-custom.1-image-capacity-20261209T022124Z`. [Capacity change record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#vps-升级后调整生图容量)
+
+## Previous production versions (2026-12-03)
 
 L1 runs `0.2.26-custom.4` at `ghcr.io/hzihuan001/sub2api@sha256:6d28bbffbc924428b8e6d965eeb831156397f0b853c96942fe675e3b746a0823` from commit `d590b5652c6f51854bf08da74cda755d2eacf0a6`. This release adds upstream rate and gross margin columns to L1 group administration. Main runs `0.2.26-custom.3`. For an L1 application rollback, use the `.3` digest below. The verified L1 backup is `/opt/sub2api-backups/v0.2.26-custom.4-20261203T102317Z`. [L1 release record](../docs/CUSTOM_RELEASE_0_2_26_CUSTOM4_20261203.md)
 
@@ -17,8 +23,6 @@ On December 1, main and L1 deployed `ghcr.io/hzihuan001/sub2api@sha256:b2de7459f
 ## Previous production release 0.2.26-custom.2 (2026-12-01)
 
 Main and L1 run `ghcr.io/hzihuan001/sub2api@sha256:c50526adbeffc8ffaefa7f0df4a63fff1d0c6b262c45c4e341044925e7ff2377` from commit `48fc2d58966f997da6bab99af39e424c7e6719c2`. Both application containers are healthy with zero restarts. The migration ledgers match the predeployment snapshots at 342 rows for main and 351 for L1. The verified backup is `/opt/sub2api-backups/v0.2.26-custom.2-20261130T162952Z`. For application-only rollback, use `0.2.23-custom.4` at digest `sha256:e9440f9e868ca25d939e9b868d91b7d023171a9f990486efd59a273a078eb54a` and retain live databases, Redis and image data. The L1 primary domain passed live generation and same-key result retrieval. The L1 alternate domain `api.moshu.cloud` still has a public CDN TLS handshake failure, while direct OpenResty origin checks return 200. [Release record](../docs/CUSTOM_RELEASE_0_2_26_CUSTOM2_20261130.md)
-
-Main and L1 each have 18 active image slots, 48 waiting slots, a 1200-second queue timeout, and a 512 MiB request-body memory budget. Keep each main capacity setting for active or waiting image requests at least as high as its L1 counterpart. Direct requests and L1 forwards share the main site's active image slots. Drain both sites before restarting main because L1 forwards over the private network. [Queue change record](../docs/CUSTOM_RELEASE_0_2_23_CUSTOM2_20261121.md#当天后续调整生图排队位)
 
 Newly completed image tasks are available for one hour. Pre-upgrade completed tasks retain their stored expiry timestamps and were not retroactively shortened by `.4`.
 
