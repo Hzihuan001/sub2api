@@ -22,9 +22,58 @@
           />
         </div>
 
+        <fieldset v-if="!editing" class="space-y-2" data-tour="key-form-provider">
+          <legend class="input-label">{{ t('keys.providerLabel') }}</legend>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <label
+              v-for="provider in createProviderOptions"
+              :key="provider.value"
+              class="relative min-w-0"
+              :class="provider.count === 0 ? 'cursor-not-allowed' : 'cursor-pointer'"
+            >
+              <input
+                type="radio"
+                name="key-provider"
+                :value="provider.value"
+                :checked="createProvider === provider.value"
+                :disabled="provider.count === 0 || submitting"
+                class="peer sr-only"
+                @change="selectCreateProvider(provider.value)"
+              />
+              <span
+                class="flex h-full flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
+                :class="provider.count > 0 && 'hover:border-primary-300 dark:hover:border-primary-700'"
+              >
+                <span class="flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
+                  <span
+                    v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
+                    :key="platform"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg"
+                    :class="platformBadgeLightClass(platform)"
+                  >
+                    <PlatformIcon :platform="platform" size="lg" />
+                  </span>
+                </span>
+                <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ provider.label }}</span>
+              </span>
+              <span
+                v-if="createProvider === provider.value"
+                class="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-500 text-white"
+                aria-hidden="true"
+              >
+                <Icon name="check" size="xs" :stroke-width="3" />
+              </span>
+            </label>
+          </div>
+          <p class="text-xs leading-5 text-gray-500 dark:text-gray-400" aria-live="polite">
+            {{ groups.length === 0 ? t('common.noGroupsAvailable') : t(`keys.providerHints.${createProvider}`) }}
+          </p>
+        </fieldset>
+
         <KeyBackupGroupsEditor
           v-model="keyRouteGroupIds"
           :groups="groups"
+          :primary-group-options="createProviderGroups"
           :user-group-rates="userGroupRates"
           :disabled="submitting"
         />
@@ -495,12 +544,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ApiKey, Group } from '@/types'
 import type { ApiKeyEditorForm } from '@/features/key-editor/apiKeyEditor'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Icon from '@/components/icons/Icon.vue'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import KeyBackupGroupsEditor from '@/features/key-routing/KeyBackupGroupsEditor.vue'
 import KeyRouteFailureRulesEditor from '@/features/key-routing/KeyRouteFailureRulesEditor.vue'
 import KeyRouteScopeNotice from '@/features/key-routing/KeyRouteScopeNotice.vue'
@@ -508,6 +559,8 @@ import KeyAdvancedSettings from '@/features/key-routing/KeyAdvancedSettings.vue'
 import KeyModelPolicyEditor from '@/features/key-routing/KeyModelPolicyEditor.vue'
 import { keyRouteFromAPI, keyRouteToAPI } from '@/features/key-routing/keyRouting'
 import { formatDateTime } from '@/utils/format'
+import { KEY_GROUP_PROVIDER_ICONS, KEY_GROUP_PROVIDERS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
+import { platformBadgeLightClass } from '@/utils/platformColors'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -533,6 +586,15 @@ const emit = defineEmits<{
   resetRateLimit: []
 }>()
 const { t } = useI18n()
+const createProvider = ref<KeyGroupProvider>('anthropic')
+const createProviderOptions = computed(() => KEY_GROUP_PROVIDERS.map((value) => ({
+  value,
+  label: t(`keys.providers.${value}`),
+  count: props.groups.filter((group) => getKeyGroupProvider(group.platform) === value).length
+})))
+const createProviderGroups = computed(() => props.editing
+  ? null
+  : props.groups.filter((group) => getKeyGroupProvider(group.platform) === createProvider.value))
 const keyRouteGroupIds = computed<number[]>({
   get: () => keyRouteFromAPI(formData.value.group_id, formData.value.backup_group_ids),
   set: (groupIds) => {
@@ -540,6 +602,19 @@ const keyRouteGroupIds = computed<number[]>({
     formData.value = { ...formData.value, group_id: route.groupId, backup_group_ids: route.backupGroupIds }
   }
 })
+function selectCreateProvider(provider: KeyGroupProvider) {
+  if (props.editing || createProvider.value === provider || props.submitting) return
+  createProvider.value = provider
+  formData.value = { ...formData.value, group_id: null, backup_group_ids: [] }
+}
+watch([() => props.show, createProviderOptions], ([isOpen, providers], [wasOpen]) => {
+  if (!isOpen || props.editing) return
+  const currentProvider = providers.find((provider) => provider.value === createProvider.value)
+  if (!wasOpen || !currentProvider || currentProvider.count === 0) {
+    const firstAvailable = providers.find((provider) => provider.count > 0)
+    selectCreateProvider(firstAvailable?.value ?? 'anthropic')
+  }
+}, { immediate: true })
 const advancedSettingsSummary = computed(() => {
   const form = formData.value
   const count = Number(form.enable_ip_restriction) + Number(Number(form.quota) > 0)

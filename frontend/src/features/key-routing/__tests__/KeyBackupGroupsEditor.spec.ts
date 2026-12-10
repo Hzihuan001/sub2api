@@ -88,6 +88,40 @@ describe('ordered API-key group list', () => {
     expect(picker(wrapper).props('show')).toBe(false)
   })
 
+  it('filters the initial group by provider while keeping cross-provider backups and replacement available', async () => {
+    const wrapper = mountEditor()
+    await wrapper.setProps({ primaryGroupOptions: groups.filter((group) => group.platform === 'anthropic') })
+    await wrapper.get('[data-test="route-add"]').trigger('click')
+    expect(candidates(wrapper)).toEqual([3])
+    await choose(wrapper, 1)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    await choose(wrapper, 3)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([[3]])
+
+    await wrapper.setProps({ modelValue: [3] })
+    await wrapper.get('[data-test="route-add"]').trigger('click')
+    expect(candidates(wrapper)).toEqual([1, 2, 4, 5, 6])
+    await choose(wrapper, 1)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([[3, 1]])
+
+    await wrapper.setProps({ modelValue: [3, 1] })
+    await wrapper.get('[data-test="route-edit-0"]').trigger('click')
+    expect(candidates(wrapper)).toEqual([1, 2, 3, 4, 5, 6])
+    await choose(wrapper, 1)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([[1, 3]])
+    wrapper.unmount()
+  })
+
+  it('keeps the initial picker empty when the selected provider has no groups', async () => {
+    const wrapper = mountEditor()
+    await wrapper.setProps({ primaryGroupOptions: [] })
+    await wrapper.get('[data-test="route-add"]').trigger('click')
+    expect(candidates(wrapper)).toEqual([])
+    await choose(wrapper, 1)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('allows a selected group to be promoted by choosing it from another row', async () => {
     const wrapper = mountEditor([1, 2, 3])
     await wrapper.get('[data-test="route-edit-2"]').trigger('click')

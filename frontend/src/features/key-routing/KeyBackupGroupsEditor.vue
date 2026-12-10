@@ -47,9 +47,15 @@ import { availableKeyRouteGroups, isKeyRouteGroupEligible, MAX_ROUTE_GROUPS, mov
 const props = withDefaults(defineProps<{
   modelValue: number[]
   groups: Group[]
+  /**
+   * Restricts the first group picker when a new key has no route yet.
+   * Subsequent backup pickers deliberately keep using `groups` so the
+   * fallback route can still span the complete set of available groups.
+   */
+  primaryGroupOptions?: Group[] | null
   userGroupRates?: Record<number, number>
   disabled?: boolean
-}>(), { userGroupRates: () => ({}), disabled: false })
+}>(), { primaryGroupOptions: null, userGroupRates: () => ({}), disabled: false })
 const emit = defineEmits<{ 'update:modelValue': [value: number[]] }>()
 const { t } = useI18n()
 const actionButtonClass = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-default disabled:opacity-30 dark:text-gray-500 dark:hover:bg-dark-700 dark:hover:text-gray-200'
@@ -64,7 +70,13 @@ const canSwapInPicker = computed(() => {
   const current = pickerSelectedId.value === null ? undefined : props.groups.find((group) => group.id === pickerSelectedId.value)
   return current !== undefined && (props.modelValue.length === 1 || isKeyRouteGroupEligible(current))
 })
-const pickerGroups = computed(() => availableKeyRouteGroups(props.groups, props.modelValue, pickerIndex.value ?? null))
+const pickerGroups = computed(() => {
+  const isInitialPrimaryPicker = pickerIndex.value === null && props.modelValue.length === 0
+  const sourceGroups = isInitialPrimaryPicker && props.primaryGroupOptions
+    ? props.primaryGroupOptions
+    : props.groups
+  return availableKeyRouteGroups(sourceGroups, props.modelValue, pickerIndex.value ?? null)
+})
 
 function openPicker(index: number | null) {
   if (props.disabled || (index === null && !canAdd.value)) return

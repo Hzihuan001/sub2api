@@ -610,6 +610,94 @@ describe('user KeysView column settings', () => {
     )
   })
 
+  describe('provider categories with backup routes', () => {
+    const providerGroups = [
+      { id: 1, name: 'OpenAI group', platform: 'openai' },
+      { id: 2, name: 'DeepSeek group', platform: 'deepseek' },
+      { id: 3, name: 'Anthropic group', platform: 'anthropic' },
+      { id: 4, name: 'Kimi group', platform: 'kimi' },
+      { id: 5, name: 'Gemini group', platform: 'gemini' },
+    ].map((group) => ({ ...group, status: 'active', subscription_type: 'standard', rate_multiplier: 1 }))
+    const providerInput = (wrapper: VueWrapper, value: string) =>
+      wrapper.get<HTMLInputElement>(`input[name="key-provider"][value="${value}"]`)
+    const routeEditor = (wrapper: VueWrapper) => wrapper.findComponent({ name: 'KeyBackupGroupsEditor' })
+    const pickerGroups = (wrapper: VueWrapper) =>
+      wrapper.findComponent({ name: 'KeyGroupPicker' }).props('groups').map((group: { id: number }) => group.id)
+    const addGroup = async (wrapper: VueWrapper, id: number) => {
+      await wrapper.get('[data-test="route-add"]').trigger('click')
+      await wrapper.get(`[data-group-id="${id}"]`).trigger('click')
+    }
+
+    beforeEach(() => getAvailableGroups.mockResolvedValue(providerGroups))
+
+    it('shows four categories, disables unavailable ones, and defaults to the first available category', async () => {
+      getAvailableGroups.mockResolvedValue(providerGroups.filter((group) => group.platform !== 'anthropic'))
+      const wrapper = await mountView()
+      await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+      expect(wrapper.findAll('input[name="key-provider"]').map((input) => input.attributes('value')))
+        .toEqual(['anthropic', 'openai', 'domestic', 'other'])
+      expect(providerInput(wrapper, 'anthropic').element.disabled).toBe(true)
+      expect(providerInput(wrapper, 'openai').element.checked).toBe(true)
+      await wrapper.get('[data-test="route-add"]').trigger('click')
+      expect(pickerGroups(wrapper)).toEqual([1])
+      wrapper.unmount()
+    })
+
+    it('clears the selected route when changing categories and filters the next first-group selection', async () => {
+      const wrapper = await mountView()
+      await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').setValue('New domestic route')
+      expect(providerInput(wrapper, 'anthropic').element.checked).toBe(true)
+      await addGroup(wrapper, 3)
+      await addGroup(wrapper, 1)
+      expect(routeEditor(wrapper).props('modelValue')).toEqual([3, 1])
+
+      await providerInput(wrapper, 'domestic').setValue()
+      expect(routeEditor(wrapper).props('modelValue')).toEqual([])
+      await wrapper.get('[data-test="route-add"]').trigger('click')
+      expect(pickerGroups(wrapper)).toEqual([2, 4])
+      await wrapper.get('[data-group-id="2"]').trigger('click')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['New domestic route', 2])
+      expect(vi.mocked(keysAPI.create).mock.calls[0][8]).toEqual([])
+      wrapper.unmount()
+    })
+
+    it('adds and reorders backups across providers and submits their exact priority order', async () => {
+      const wrapper = await mountView()
+      await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Cross-provider route')
+      await providerInput(wrapper, 'openai').setValue()
+      await addGroup(wrapper, 1)
+      await addGroup(wrapper, 2)
+      await addGroup(wrapper, 3)
+      await wrapper.get('[data-test="route-up-2"]').trigger('click')
+      expect(routeEditor(wrapper).props('modelValue')).toEqual([1, 3, 2])
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['Cross-provider route', 1])
+      expect(vi.mocked(keysAPI.create).mock.calls[0][8]).toEqual([3, 2])
+      expect(showError).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('preserves an existing cross-provider route when editing and saving a key', async () => {
+      const key = { ...createApiKey(), group_id: 2, backup_group_ids: [1, 5] }
+      listKeys.mockResolvedValue({ items: [key], total: 1, pages: 1 })
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
+      expect(routeEditor(wrapper).props('primaryGroupOptions')).toBeNull()
+      expect(routeEditor(wrapper).props('modelValue')).toEqual([2, 1, 5])
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(updateKey).toHaveBeenCalledWith(1, expect.objectContaining({ group_id: 2, backup_group_ids: [1, 5] }))
+      expect(showError).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+  })
+
   describe('key editor save locking', () => {
     const routeGroups = [1, 2, 3].map((id) => ({ id, name: `Group ${id}`, platform: 'openai', status: 'active', subscription_type: 'standard', rate_multiplier: 1 }))
 
@@ -1021,7 +1109,7 @@ describe('user KeysView column settings', () => {
       editor.vm.$emit('update:modelValue', [2])
       await nextTick()
       expect(editor.props('modelValue')).toEqual([2])
-      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
+      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(true)
       expect(wrapper.find('[data-tour="key-form-group"]').exists()).toBe(false)
       wrapper.unmount()
     })
