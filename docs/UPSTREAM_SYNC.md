@@ -1,5 +1,10 @@
 # Upstream upgrade PRs
 
+### 2026-12-10 — upstream v0.2.28 定制增量 0.2.28-custom.2 已部署
+
+- 基于已部署的 v0.2.28 定制主线 `0.2.28-custom.1`，增加 API Key 创建时的厂商分类选择，并保留按顺序配置首选/备用分组的现有路由能力。运行提交 `4496ba2f9`，tag `custom-0.2.28.2`。
+- 主站和 L1 使用镜像 `ghcr.io/hzihuan001/sub2api@sha256:80d322c468df36ceccfeacc9697576e587cc83337e703dea3bb4e9a7a1e0f4a9`。无新增数据库迁移。定向前端测试、类型检查、构建、i18n 和精确镜像隔离验收通过。 [生产发布记录](CUSTOM_RELEASE_0_2_28_CUSTOM2_20261210.md)
+
 ### 2026-12-09 — upstream v0.2.28 已部署（0.2.28-custom.1）
 
 - 官方 `v0.2.28`（commit `aa5d53fe8`）已合入当前定制主线。运行提交 `49432ac28b8e08b1e9b37a78806caa0b430610da` 保留定制功能，并修复运维员设置页权限提示和保存成功后的错误提示。

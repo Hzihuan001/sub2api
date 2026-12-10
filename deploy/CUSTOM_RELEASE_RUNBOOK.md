@@ -6,7 +6,15 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
-## Current production versions (2026-12-09)
+## Current production versions (2026-12-10)
+
+Main and L1 run `0.2.28-custom.2` at `ghcr.io/hzihuan001/sub2api@sha256:80d322c468df36ceccfeacc9697576e587cc83337e703dea3bb4e9a7a1e0f4a9` from commit `4496ba2f931d9e34d0014dc7997a673548aeebc8`, tag `custom-0.2.28.2`. Both sites passed local and public health/page checks, anonymous API permission checks and migration ledger verification. The pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.2-20261210T081852Z`. Post-release usage records showed 162 inference requests on main and 76 on L1 at the time of verification. No production image-generation request was issued for this API Key UI change. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM2_20261210.md)
+
+The key creation form now has Anthropic, OpenAI, domestic models and Other provider categories. The primary group list follows the selected category. Ordered backup groups remain available across categories; editing an existing key preserves its route. Switching categories while creating a key clears the selected primary and backup groups.
+
+Main and L1 each have 48 active image slots and 128 waiting slots, with a 1200-second queue timeout and a 512 MiB request-body memory budget per site. Direct requests and L1 forwards share the main site's active slots. Drain both sites before restarting main because L1 forwards over the private network. The prior independent capacity verification and 48-slot load-test limitation are recorded in the [December 9 release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#两站调整为-48-路并发和-128-个排队位).
+
+## Previous production versions (2026-12-09)
 
 Main and L1 run `0.2.28-custom.1` at `ghcr.io/hzihuan001/sub2api@sha256:f814032f47ab4a6a5c839082f5c46c0f2f26acae182d171bfc80570cd68ff70e` from commit `49432ac28b8e08b1e9b37a78806caa0b430610da`. Both sites passed local and public health and page checks, anonymous API permission checks, and migration ledger verification. Post-release usage logs confirmed live inference and image generation on both sites. The verified pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.1-20261208T201355Z`. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md)
 
