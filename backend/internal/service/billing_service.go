@@ -1549,14 +1549,6 @@ func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
 			return s.fallbackPrices[normalized]
 		case "gpt-6-astra":
 			return s.fallbackPrices["gpt-6-astra"]
-		case "gpt-6.1-terra":
-			return s.fallbackPrices["gpt-6.1-terra"]
-		case "gpt-6.1-sol":
-			return s.fallbackPrices["gpt-6.1-sol"]
-		case "gpt-6-sol":
-			return s.fallbackPrices["gpt-6-sol"]
-		case "gpt-6-luna":
-			return s.fallbackPrices["gpt-6-luna"]
 		case "gpt-5.6-sol":
 			return s.fallbackPrices["gpt-5.6-sol"]
 		case "gpt-5.6-terra":

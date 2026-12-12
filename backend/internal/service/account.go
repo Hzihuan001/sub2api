@@ -4,7 +4,6 @@ package service
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/url"
