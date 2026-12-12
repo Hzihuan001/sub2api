@@ -1,11 +1,11 @@
 # Upstream upgrade PRs
 
-### 2026-12-13 — upstream v0.2.29 合并候选（尚未部署）
+### 2026-12-13 — upstream v0.2.29 已合入集成主线（尚未部署）
 
 - 官方 tag `v0.2.29`，commit `b0d97176144fddc6e860a011bb43e10397650165`；在 `upgrade/upstream-v0.2.29` 上与 `0.2.28-custom.2` 集成基线合并，版本标记为 `0.2.29-custom.1`。
 - 纳入 GPT-6.3 Astra 模型、提示词与定价；自定义 OpenAI API Key 中转的 Fast/Ultrafast 档位计费控制；OAuth 自动重置卡窗口选择；新旧模型推理强度规范化；按实际映射模型生效的冷却调度修复。
 - 保留现有定制路由、权限、生图中继/恢复、并发保护、提示词审计和 Pelican 路径。Kiro AWS Region 是官方 `v0.2.29` 实现，按官方保留；Kiro 积分单价估算是本地定制，按用户要求移除界面、保存和校验。
-- 对比共同基线 `aa5d53fe81509314f371d53e3b3aa6495ac88b00` 与 `upstream/main`（v0.2.29），`backend/migrations` 无文件差异。冲突已解决并检查未留冲突标记、`git diff --check` 通过。未运行构建或测试，未部署生产；生产仍为 `0.2.28-custom.2`。
+- 对比共同基线 `aa5d53fe81509314f371d53e3b3aa6495ac88b00` 与 `upstream/main`（v0.2.29），`backend/migrations` 无文件差异。冲突已解决并检查未留冲突标记、`git diff --check` 通过。PR #9 已合入 `custom/integration`，集成提交 `1e0b18c7660784647448639ae147d67baca2f6a4`。未运行构建或测试，未部署生产；生产仍为 `0.2.28-custom.2`。
 - [候选详细说明](CUSTOM_RELEASE_0_2_29_CUSTOM1_20261213.md) · [官方发布说明](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.29)
 
 ### 2026-12-10 — upstream v0.2.28 定制增量 0.2.28-custom.2 已部署
