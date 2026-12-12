@@ -17,8 +17,6 @@ admin.accounts.kiro.relayBaseUrlHint
 admin.accounts.kiro.relayPriorityHint
 admin.accounts.kiroAccount
 admin.accounts.kiroCooldown
-admin.accounts.kiroCreditUnitPriceUsd
-admin.accounts.kiroCreditUnitPriceUsdHint
 admin.accounts.kiroProfileError
 admin.accounts.kiroProfileHint
 admin.accounts.kiroRuntimeResetsAt
