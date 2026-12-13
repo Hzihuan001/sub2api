@@ -25,11 +25,11 @@
 ## 当前生产的人工快速回滚包
 
 - 当前正常版本为 `0.2.28-custom.2`，主站与 L1 的镜像 digest 均为 `sha256:80d322c468df36ceccfeacc9697576e587cc83337e703dea3bb4e9a7a1e0f4a9`。该不可变镜像已留存在 VPS，可使用 `--pull never` 回滚。
-- 已验证的备份目录为 `/opt/sub2api-backups/v0.2.29-custom.2-20261213T071851Z`。包含两站 Compose、应用配置/数据归档、配置快照、迁移账本快照、PostgreSQL dump、OpenResty 配置归档和 SHA256 校验清单。备份校验和通过；两个 pg_dump 均可由站点 PostgreSQL 容器读取目录；归档均可列目录。
-- 站点脚本 `/opt/sub2api-backups/v0.2.29-custom.2-20261213T071851Z/rollback-site.sh` 已通过 Bash 语法检查和 Compose 镜像/服务核对。它会在回滚前重新验证备份，保存当前 Compose 文件，然后仅把指定站点应用容器切回 `.2` 镜像，保留运行中的数据库、Redis、挂载数据、环境和 OpenResty 路由。
+- 已验证的回滚基线目录为 `/opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z`。目录名标示回滚目标 `0.2.28-custom.2`；该快照是在准备 `0.2.29-custom.2` 时创建的。包含两站 Compose、应用配置/数据归档、配置快照、迁移账本快照、PostgreSQL dump、OpenResty 配置归档和 SHA256 校验清单。备份校验和通过；两个 PostgreSQL dump 均可由站点 PostgreSQL 容器读取目录；归档均可列目录。
+- 站点脚本 `/opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z/rollback-site.sh` 已通过 Bash 语法检查和 Compose 镜像/服务核对。它会在回滚前重新验证备份，保存当前 Compose 文件，然后仅把指定站点应用容器切回 `.2` 镜像，保留运行中的数据库、Redis、挂载数据、环境和 OpenResty 路由。
 - 已在不改变生产的情况下实际运行两个站点的 `--verify-only` 预检。主站和 L1 都确认备份、数据库 dump、应用归档、Compose 服务和目标镜像匹配。
-- VPS 上由 root 登录后，只有主站异常时运行 `bash /opt/sub2api-backups/v0.2.29-custom.2-20261213T071851Z/rollback-site.sh main`。只有 L1 异常时运行对应的 `.../rollback-site.sh l1`。若两站都已更新且需恢复，先执行主站命令，再执行 L1 命令。操作后检查两个 `/health`，再从客户所用客户端进行带账号连接测试。
-- 如需先检查而不回滚，可将 `--verify-only` 加在对应站点命令末尾，例如 `bash /opt/sub2api-backups/v0.2.29-custom.2-20261213T071851Z/rollback-site.sh main --verify-only`。
+- VPS 上由 root 登录后，只有主站异常时运行 `bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z/rollback-site.sh main`。只有 L1 异常时运行 `bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z/rollback-site.sh l1`。若两站都已更新且需恢复，先执行主站命令，再执行 L1 命令。操作后检查两个 `/health`，再从客户所用客户端进行带账号连接测试。
+- 如需先检查而不回滚，可将 `--verify-only` 加在对应站点命令末尾，例如 `bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z/rollback-site.sh main --verify-only`。
 - 回滚脚本会重建应用容器，健康检查期间可能短暂不可用，因此称为人工快速回滚而非零停机切换。普通应用回滚不要导入备份的数据库，否则可能覆盖更新期间的新业务数据。主站和 L1 的独立快照详情分别见目录内 `release.json` 与 `MANUAL-ROLLBACK.txt`。
 
 ## 后续发布要求

@@ -4,7 +4,7 @@
 
 - v0.2.29-custom.2 部署准备期间，我启用了临时 OpenResty 推理入口闸门。用户报告所有账号连接测试收到 503，业务受到影响并造成损失。应用容器并未更新，生产版本仍为 `0.2.28-custom.2`。
 - 已移除临时闸门并恢复 OpenResty 路由配置。`nginx -t` 通过；主站、L1 的公网首页和 `/health` 均返回 HTTP 200，两站容器均为 healthy。匿名访问 `/v1/models` 返回预期的 401，确认请求已到达 API 鉴权入口。
-- 当前 `0.2.28-custom.2` 的主站/L1 人工回滚包已放在 VPS 路径 `/opt/sub2api-backups/v0.2.29-custom.2-20261213T071851Z`，校验和、PostgreSQL dump、应用配置归档、OpenResty 归档及回滚脚本均已核验。生产变更前必须按当时正常状态另建新快照，并事先提供站点级手动命令。
+- 当前 `0.2.28-custom.2` 的主站/L1 人工回滚包已放在 VPS 路径 `/opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261213T071851Z`，目录明确标示回滚目标版本。校验和、PostgreSQL dump、应用配置归档、OpenResty 归档及站点回滚脚本均已核验；主站和 L1 只读预检通过。生产变更前必须按当时正常状态另建新快照，并事先提供站点级手动命令。
 - 用户明确要求今后绝不通过 503 闸门、维护响应、暂停入口或其他流量屏蔽方式排空/部署。生产推理入口必须保持开放；不得把活动请求归零作为发布前置条件。发布手册已同步修订。详见[发布与事故记录](CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md)和[生产发布手册](../deploy/CUSTOM_RELEASE_RUNBOOK.md#production-inference-availability-rule-2026-12-13)。
 
 ### 2026-12-13 — upstream v0.2.29 已合入集成主线（尚未部署）
