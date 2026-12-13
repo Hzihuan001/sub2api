@@ -4,6 +4,10 @@
 
 The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.tokenpulse.top` / `api.moshu.cloud`). **COS** (`cos.tokenpulse.top`) is paused until the owner explicitly requests its return. Skip COS in release preflight, rollout, migrations, rollback and post-release acceptance. Leave its Compose image pinned and its containers stopped; preserve its persistent data and configuration. Publishing the shared artifact to GHCR is independent of deploying it to a site. Earlier three-site release records describe past deployments and do not add COS to the current target list.
 
+## Production inference availability rule (2026-12-13)
+
+Keep production inference ingress enabled throughout releases and rollbacks. Never add an OpenResty/Nginx 503 rule, maintenance response, ingress fence, route pause or equivalent traffic block to drain or deploy. Do not make zero active requests a prerequisite for changing the application. Preserve public and internal inference routes while updating only the application service. The incident and recovery evidence are in the [2026-12-13 v0.2.29-custom.2 release record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md).
+
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
 ## Current production versions (2026-12-10)
@@ -12,13 +16,13 @@ Main and L1 run `0.2.28-custom.2` at `ghcr.io/hzihuan001/sub2api@sha256:80d322c4
 
 The key creation form now has Anthropic, OpenAI, domestic models and Other provider categories. The primary group list follows the selected category. Ordered backup groups remain available across categories; editing an existing key preserves its route. Switching categories while creating a key clears the selected primary and backup groups.
 
-Main and L1 each have 48 active image slots and 128 waiting slots, with a 1200-second queue timeout and a 512 MiB request-body memory budget per site. Direct requests and L1 forwards share the main site's active slots. Drain both sites before restarting main because L1 forwards over the private network. The prior independent capacity verification and 48-slot load-test limitation are recorded in the [December 9 release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#两站调整为-48-路并发和-128-个排队位).
+Main and L1 each have 48 active image slots and 128 waiting slots, with a 1200-second queue timeout and a 512 MiB request-body memory budget per site. Direct requests and L1 forwards share the main site's active slots. L1 forwards over the private network, so keep both sites' inference routes available during updates. The prior independent capacity verification and 48-slot load-test limitation are recorded in the [December 9 release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#两站调整为-48-路并发和-128-个排队位).
 
 ## Previous production versions (2026-12-09)
 
 Main and L1 run `0.2.28-custom.1` at `ghcr.io/hzihuan001/sub2api@sha256:f814032f47ab4a6a5c839082f5c46c0f2f26acae182d171bfc80570cd68ff70e` from commit `49432ac28b8e08b1e9b37a78806caa0b430610da`. Both sites passed local and public health and page checks, anonymous API permission checks, and migration ledger verification. Post-release usage logs confirmed live inference and image generation on both sites. The verified pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.1-20261208T201355Z`. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md)
 
-Main and L1 each have 48 active image slots and 128 waiting slots, with a 1200-second queue timeout and a 512 MiB request-body memory budget per site. Direct requests and L1 forwards share the main site's active slots. Drain both sites before restarting main because L1 forwards over the private network. Independent verification at 19:43 Asia/Shanghai on December 9 confirmed matching host and container configurations, healthy containers with zero restarts, and HTTP 200 for all 12 local and public health and page checks. Sustained throughput at 48 simultaneous image generations awaits load testing. [Capacity change record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#两站调整为-48-路并发和-128-个排队位)
+Main and L1 each have 48 active image slots and 128 waiting slots, with a 1200-second queue timeout and a 512 MiB request-body memory budget per site. Direct requests and L1 forwards share the main site's active slots. L1 forwards over the private network, so keep both sites' inference routes available during updates. Independent verification at 19:43 Asia/Shanghai on December 9 confirmed matching host and container configurations, healthy containers with zero restarts, and HTTP 200 for all 12 local and public health and page checks. Sustained throughput at 48 simultaneous image generations awaits load testing. [Capacity change record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM1_20261209.md#两站调整为-48-路并发和-128-个排队位)
 
 ## Previous production versions (2026-12-03)
 
@@ -46,7 +50,7 @@ Main and L1 previously ran `ghcr.io/hzihuan001/sub2api@sha256:594fe3566ce73ed6ea
 
 Runtime source: `004a07e3dc360cb9bfd80c1eeb18792d74936575`, tag `custom-0.2.23.1`, merged upstream `v0.2.23`. On November 18, COS, L1 and main were deployed with `ghcr.io/hzihuan001/sub2api@sha256:b63e2626afb938e3750effdcff508211cdfc4cc6ff2157e335b88143d83e3f73` and passed rollout health checks with zero restarts. See the [release record](../docs/CUSTOM_RELEASE_0_2_23_CUSTOM1_20261118.md) for test and production evidence.
 
-When draining main, include callers that forward to it over the container network. L1 continued to reach main while the `ai.moshu.cloud` and `nocf.moshu.cloud` inference entrances were paused. The successful drain included both L1 domain aliases in the same bounded OpenResty change; pages, health and image task queries remained available during the drain. Confirm zero active work before recreating the application. After the switch, check original proxy file hashes, absence of the temporary map, `nginx -t`, and readiness through all entrances.
+Historical releases sometimes paused inference ingress and waited for zero active work. That procedure is withdrawn following the 2026-12-13 incident. Do not repeat it. Keep all inference entrances open during future application updates and verify the proxy configuration remains unchanged.
 
 Verified backup: `/opt/sub2api-backups/v0.2.23-custom.1-20261118T043023Z/`. Each site added only `252_channel_pricing_ultrafast_multiplier.sql` (main 341→342, L1/COS 350→351). Application-only rollback target: `ghcr.io/hzihuan001/sub2api@sha256:4f621022934baf627a83258369788148ff81b748506933b4aa12e9629607a035` (`0.2.22-custom.2`), preserving the live database, Redis and ledger. Keep the runtime tag on the tested commit when appending documentation.
 
@@ -106,11 +110,11 @@ Scope now includes bounded same-account image retries with the original concurre
 
 **Production evidence:** verified backup `/opt/sub2api-backups/v0.2.20-custom.2-20261110T184754Z`; all three `*-release-result.json` files report `passed: true`. Main updated 2026-11-10 UTC 19:32:27→19:32:42.506646, L1 19:34:49→19:35:21.609990, COS 19:35:59→19:36:09.544514 (2026-11-11 early morning in China). Only the application was recreated with `--no-deps --pull never`; configuration and PostgreSQL/Redis identities are unchanged. All old migration rows/checksums remain, only 9008 was added, and critical startup-log matches are 0. Final read-only evidence at `2026-11-10T19:39:58.627173Z` (2026-11-11 03:39:58 China time), `.tmp/custom202-final-evidence.json`, reconfirmed healthy/restart 0/exact digest and measured main/L1/COS ledger counts 335→336, 344→345, 344→345.
 
-Main/L1 temporarily returned 503 for new inference ingress to assist natural drain, while existing streams finished without forced cancellation. Main fence: UTC 19:31:49.661551→19:32:44.062267 (54.4s); L1: 19:34:23.123466→19:35:23.536827 (60.4s), both on 2026-11-10. The original nginx file SHA values match, the temporary map is absent, and `nginx -t` passed after restoration. COS reached natural zero work without a fence. Retain this distinction when reporting final unchanged configuration.
+Historical record: on 2026-11-10, Main/L1 temporarily returned 503 for new inference ingress during a natural drain. That prior behavior is not an approved procedure and must not be repeated after the 2026-12-13 incident. COS reached zero work without a fence.
 
 Each site returned 200 locally/publicly for `/health`, `/keys`, `/image-studio`, `/docs/tools/codex`, `/pelican-showcase`; anonymous admin settings, group failure-policy and keys APIs returned 401. Final public verification exited 0 (`.tmp/custom202-public-postdeploy.log`): `ai.moshu.cloud`, `api.tokenpulse.top`, L1 alias `api.moshu.cloud` and `cos.tokenpulse.top` each returned 200 for 5 URLs (health plus 4 HTML pages), matched 7 JavaScript asset SHA values against origin, and matched the CSP nonce. CUA could not confirm the page URL and visual/interaction checks were stopped; no paid production model request, fault injection or application rollback is claimed.
 
-Runtime tag `custom-0.2.20.2` stays fixed at `a90e15c1c1444c3f81b4ab9dc847b2a77ed60cac`; pre-closure `git fetch origin` showed branch left/right counts 0/0. Use a separate documentation closure commit and do not move that tag. For any later app-only rollback, naturally drain first and retain the current database, 9008 and new business data; never restore an older database over live data.
+Runtime tag `custom-0.2.20.2` stays fixed at `a90e15c1c1444c3f81b4ab9dc847b2a77ed60cac`; pre-closure `git fetch origin` showed branch left/right counts 0/0. Use a separate documentation closure commit and do not move that tag. For any later app-only rollback, retain the current database, 9008 and new business data; never restore an older database over live data or block production inference routes.
 
 ## Previous release: custom.20.2 — production rollout complete (2026-11-11)
 
@@ -352,8 +356,8 @@ match `^9[0-9]{3}_custom_[a-z0-9][a-z0-9_-]*\.sql$`; published files remain immu
 
 ## Application-only deployment to active targets
 
-1. Complete read-only preflight, published-image acceptance and the backup gate for each active target. Before each site, recheck the installed version and drain regular/live account/user/Key/WS slots, user/account waits, unfinished batch jobs and Redis `image_task:*` processing tasks. Read only a bounded status prefix, not base64 results; unknown states fail closed. `.12` waited for zero and rechecked immediately before the app change; it did not force active requests to end.
-   Identify upstream callers with direct container-network access as well as public and direct domains. If a short ingress pause is needed, cover sites that forward to the application in the same reversible change. Keep status reads available; check that each paused entrance restores its original bytes and response after deployment.
+1. Complete read-only preflight, published-image acceptance and the backup gate for each active target. Recheck the installed version, account/user/Key/WS slots, waits, unfinished batch jobs and Redis `image_task:*` tasks to understand current load. Read only a bounded status prefix, not base64 results. These are observations; do not wait for zero active work as a release gate.
+   Identify upstream callers with direct container-network access as well as public and direct domains. Keep every public and internal inference route available. Do not pause ingress, install a temporary 503 response or otherwise block production traffic. Preserve OpenResty and route configuration.
 2. Change only the Sub2API service image to the approved GHCR digest.
 3. Pull the digest and run `docker compose up -d --no-deps --pull never <application-service>`: `sub2api` for main, `api` for L1 (or the
    equivalent 1Panel operation that recreates only the application container).
