@@ -8,6 +8,14 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 Keep production inference ingress enabled throughout releases and rollbacks. Never add an OpenResty/Nginx 503 rule, maintenance response, ingress fence, route pause or equivalent traffic block to drain or deploy. Do not make zero active requests a prerequisite for changing the application. Preserve public and internal inference routes while updating only the application service. The incident and recovery evidence are in the [2026-12-13 v0.2.29-custom.2 release record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md).
 
+## Per-change manual rollback checkpoint (required)
+
+Before changing any production service or configuration, create a new private, timestamped checkpoint from the currently healthy production state. Include each target's exact running immutable image digest, the Compose/1Panel deployment definition, application configuration and data archive, environment file, mount/runtime metadata, migration ledger, readable database dump, OpenResty configuration archive, checksums and a site-specific manual rollback script. Keep the current image locally available and verify its digest. Verify checksums, archive readability, database dump readability, saved Compose image/service and rollback command syntax before proceeding. Do not rely on an older release's checkpoint as the current baseline.
+
+Send the owner the checkpoint path, current version/digest and exact command for each site before rollout. The rollback command must target only the application container and retain live PostgreSQL, Redis, application data, environment, volumes and routes. A normal application rollback recreates the container and may take a short time to pass health checks. Database dumps are for disaster recovery and are not part of ordinary app rollback. Review every migration for compatibility with the previous application version before rollout; never restore an old database over newer business data as an application rollback.
+
+The current main/L1 checkpoint and commands are in the [2026-12-13 release and incident record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md). This current checkpoint is usable for the next change only while production remains on its recorded baseline.
+
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
 ## Current production versions (2026-12-10)
@@ -356,7 +364,7 @@ match `^9[0-9]{3}_custom_[a-z0-9][a-z0-9_-]*\.sql$`; published files remain immu
 
 ## Application-only deployment to active targets
 
-1. Complete read-only preflight, published-image acceptance and the backup gate for each active target. Recheck the installed version, account/user/Key/WS slots, waits, unfinished batch jobs and Redis `image_task:*` tasks to understand current load. Read only a bounded status prefix, not base64 results. These are observations; do not wait for zero active work as a release gate.
+1. Complete read-only preflight, published-image acceptance and the fresh manual rollback checkpoint for each active target. Recheck the installed version, account/user/Key/WS slots, waits, unfinished batch jobs and Redis `image_task:*` tasks to understand current load. Read only a bounded status prefix, not base64 results. These are observations; do not wait for zero active work as a release gate.
    Identify upstream callers with direct container-network access as well as public and direct domains. Keep every public and internal inference route available. Do not pause ingress, install a temporary 503 response or otherwise block production traffic. Preserve OpenResty and route configuration.
 2. Change only the Sub2API service image to the approved GHCR digest.
 3. Pull the digest and run `docker compose up -d --no-deps --pull never <application-service>`: `sub2api` for main, `api` for L1 (or the
