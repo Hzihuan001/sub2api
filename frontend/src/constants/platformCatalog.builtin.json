@@ -42,6 +42,12 @@
       "litellm_provider": "xai"
     },
     {
+      "id": "video",
+      "display_name": "视频生成",
+      "gateway": "openai",
+      "cn_provider": false
+    },
+    {
       "id": "kimi",
       "display_name": "Kimi",
       "gateway": "openai",
@@ -322,6 +328,7 @@
     "antigravity",
     "kiro",
     "grok",
+    "video",
     "kimi",
     "zhipu",
     "deepseek",

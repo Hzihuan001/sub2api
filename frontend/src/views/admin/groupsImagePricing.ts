@@ -10,13 +10,13 @@ export const supportsImagePricingPlatform = (platform: string): boolean =>
   imagePricingPlatforms.has(platform);
 
 // 与后端 DefaultAllowImageGenerationForPlatform 一致：这些平台新建分组默认允许生图。
-const imageGenerationDefaultPlatforms = new Set(["antigravity", "gemini", "grok"]);
+const imageGenerationDefaultPlatforms = new Set(["antigravity", "gemini", "grok", "video"]);
 
 export const defaultAllowImageGenerationForPlatform = (platform: string): boolean =>
   imageGenerationDefaultPlatforms.has(platform);
 
 export const supportsVideoPricingPlatform = (platform: string): boolean =>
-  platform === "grok";
+  platform === "grok" || platform === "video";
 
 export const imagePricingI18nKey = (_platform: string, key: string): string =>
   `admin.groups.imagePricing.${key}`;
@@ -63,6 +63,14 @@ const defaultVideoPricePlaceholders: Record<
     video_price_480p: "0.05",
     video_price_720p: "0.07",
     video_price_1080p: "0.25",
+  },
+  // Independent video accounts may use model-level per-request pricing. These
+  // placeholders only provide a visible fallback for the existing video-rate
+  // form and do not override an explicit channel price.
+  video: {
+    video_price_480p: "",
+    video_price_720p: "",
+    video_price_1080p: "",
   },
 };
 

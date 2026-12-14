@@ -13,8 +13,8 @@ Seedance，并为后续接入 Wan、MiniMax 等视频供应商保留扩展位。
 
 | 字段 | 当前取值 | 作用 |
 | --- | --- | --- |
-| `video_provider` | `seedance`、`wan`、`minimax` | 选择供应商适配器 |
-| `video_protocol` | `openai`、`ark`、`native` | 选择上游任务协议 |
+| `video_provider` | `seedance`、`wan`、`minimax` | 选择供应商适配器。当前仅 Seedance 适配器启用，Wan 和 MiniMax 为预留项 |
+| `video_protocol` | `openai`、`ark` | 选择上游任务协议。`native` 为预留值，适配器未实现前会拒绝请求 |
 | `base_url` | 上游根地址 | 作为任务创建、查询和删除请求的基址 |
 | `api_key` | 上游 API Key | 仅用于向上游鉴权 |
 
@@ -32,7 +32,9 @@ Seedance 账号可以同时加入不同分组。
 - `GET /v1/videos/{id}/content` 获取成品
 
 兼容协议还提供 Ark 路径 `/api/v3/contents/generations/tasks`，以及 `/v3`、
-`/v1` 和无版本前缀别名。供应商差异由视频适配器处理，统一接口不会要求
+`/v1` 和无版本前缀别名。Video 账号的 `video_protocol=openai` 只能承接
+`/v1/videos*`，`video_protocol=ark` 只能承接 `contents/generations/tasks`。
+供应商差异由视频适配器处理，统一接口不会要求
 调用方改变任务轮询方式。
 
 ## 传输边界
@@ -62,7 +64,8 @@ Seedance 账号可以同时加入不同分组。
 ## 后续供应商扩展
 
 接入新的视频供应商时只需增加对应的供应商适配器、协议字段解析、模型目录和
-定价规则。统一视频接口、任务归属、一次性计费和成品重定向逻辑保持不变。若
+定价规则。统一视频接口、任务归属、一次性计费和成品重定向逻辑保持不变。当前
+Wan 和 MiniMax 账号可以提前保存配置，但在适配器启用前不会进入可调度账号池。若
 供应商提供原生协议，可将协议标识写入 `video_protocol`，无需把该供应商账号
 塞入 OpenAI 平台逻辑。
 

@@ -106,8 +106,8 @@
             <label class="input-label">视频供应商</label>
             <select v-model="videoProvider" class="input" data-testid="edit-video-provider-select">
               <option value="seedance">Seedance</option>
-              <option value="wan">Wan</option>
-              <option value="minimax">MiniMax</option>
+              <option value="wan" disabled>Wan（预留）</option>
+              <option value="minimax" disabled>MiniMax（预留）</option>
             </select>
             <p class="input-hint">供应商决定视频任务协议和模型目录。</p>
           </div>
@@ -116,7 +116,7 @@
             <select v-model="videoProtocol" class="input" data-testid="edit-video-protocol-select">
               <option value="openai">OpenAI 视频</option>
               <option value="ark">Ark</option>
-              <option value="native">供应商原生</option>
+              <option value="native" disabled>供应商原生（预留）</option>
             </select>
             <p class="input-hint">按上游文档选择协议，视频内容默认通过下载链接返回。</p>
           </div>
