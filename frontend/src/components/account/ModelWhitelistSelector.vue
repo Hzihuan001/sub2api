@@ -178,6 +178,7 @@ const props = withDefaults(defineProps<{
     video_provider?: string
     video_protocol?: string
   }
+  videoProtocol?: string
 }>(), {
   showSyncActions: true,
   showSyncButton: true
@@ -230,10 +231,15 @@ const normalizedPlatforms = computed(() => {
 const canSyncUpstream = computed(() => {
   if (props.accountId) {
     if (normalizedPlatforms.value.length === 0) return true
-    return normalizedPlatforms.value.some(supportsUpstreamModelSync)
+    return normalizedPlatforms.value.some((platform) => {
+      if (!supportsUpstreamModelSync(platform)) return false
+      return platform !== 'video' || (props.videoProtocol ?? 'openai').trim().toLowerCase() === 'openai'
+    })
   }
   if (props.syncCredentials) {
-    return supportsUpstreamModelSync(props.syncCredentials.platform)
+    if (!supportsUpstreamModelSync(props.syncCredentials.platform)) return false
+    return props.syncCredentials.platform.trim().toLowerCase() !== 'video'
+      || (props.syncCredentials.video_protocol ?? 'openai').trim().toLowerCase() === 'openai'
   }
   return false
 })

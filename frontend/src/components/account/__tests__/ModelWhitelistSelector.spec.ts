@@ -138,6 +138,20 @@ describe('ModelWhitelistSelector', () => {
     wrapper.unmount()
   })
 
+  it('hides upstream model sync for Ark video accounts', () => {
+    const wrappers = [
+      mountSelector({ platform: 'video', accountId: 46, videoProtocol: 'ark' }),
+      mountSelector({
+        platform: 'video',
+        syncCredentials: { platform: 'video', type: 'apikey', api_key: 'test-key', video_protocol: 'ark' }
+      })
+    ]
+    for (const wrapper of wrappers) {
+      expect(wrapper.find('[data-testid="sync-upstream-models"]').exists()).toBe(false)
+      wrapper.unmount()
+    }
+  })
+
   it.each(['typesafe', 'unregistered'])(
     'hides upstream sync for unsupported %s saved accounts and creation previews',
     (platform) => {
