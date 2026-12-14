@@ -42,6 +42,21 @@ Run `rollback-main.sh` first and verify `https://ai.moshu.cloud/health` before r
 
 The former L1 alias `api.moshu.cloud` is no longer served. The primary L1 domain and the application origin are healthy.
 
+## Current production versions (2026-12-15)
+
+Main and L1 now run `0.2.29-custom.5` from commit `c2791a94967bc252b811dad37e289d3b493bd0e3` using the immutable image `ghcr.io/hzihuan001/sub2api@sha256:f5aa8346c05fc3766062690f1cfd67373f0900efd12bb624444a6d0cdc748d94` and runtime tag `custom-0.2.29.5`. The video platform now synchronizes OpenAI-compatible upstream model catalogs through `/v1/models` and serves video-group model lists with the OpenAI schema. Native Ark protocols remain outside this synchronization path until provider-specific adapters are implemented.
+
+The owner explicitly authorized this rollout with the already verified rollback baseline, so no new checkpoint was created. The baseline remains `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z`. Use the following application-only rollback commands if required.
+
+```bash
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/verify-only.sh
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/rollback-main.sh
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/rollback-l1.sh
+```
+
+Main was recreated first and passed health checks before L1 was changed. Both application containers are healthy with restart count zero. Public health and page checks returned HTTP 200 for `/health`, `/` and `/api-docs` on `ai.moshu.cloud` and `api.tokenpulse.top`, with both health payloads equal to `{"status":"ok"}`. Unauthenticated video route smoke checks returned the expected `401 API_KEY_REQUIRED` for the three supported video POST route families. No paid upstream video request was issued.
+
+PostgreSQL, Redis, data volumes, networks and OpenResty were not recreated. COS remains stopped and inference ingress stayed enabled. Run the main rollback first and verify `https://ai.moshu.cloud/health` before running the L1 rollback. Do not restore an older database dump for an ordinary application rollback.
 ## Previous production versions (2026-12-10)
 
 Main and L1 run `0.2.28-custom.2` at `ghcr.io/hzihuan001/sub2api@sha256:80d322c468df36ceccfeacc9697576e587cc83337e703dea3bb4e9a7a1e0f4a9` from commit `4496ba2f931d9e34d0014dc7997a673548aeebc8`, tag `custom-0.2.28.2`. Both sites passed local and public health/page checks, anonymous API permission checks and migration ledger verification. The pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.2-20261210T081852Z`. Post-release usage records showed 162 inference requests on main and 76 on L1 at the time of verification. No production image-generation request was issued for this API Key UI change. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM2_20261210.md)
