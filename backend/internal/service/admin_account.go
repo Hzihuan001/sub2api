@@ -494,6 +494,14 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	if input.Platform == PlatformOllamaCloud && input.Type != AccountTypeAPIKey {
 		return nil, errors.New("ollama_cloud accounts only support apikey credentials")
 	}
+	if input.Platform == PlatformVideo && input.Type != AccountTypeAPIKey {
+		return nil, errors.New("video accounts only support apikey credentials")
+	}
+	if input.Platform == PlatformVideo {
+		if err := validateVideoAccountCredentials(input.Credentials); err != nil {
+			return nil, err
+		}
+	}
 	// Probe/session state is system-managed. Only explicit account settings can enable it.
 	if input.Platform == PlatformOpenAI && input.Type == AccountTypeAPIKey && accountExtra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
 		if err := validateOpenAITierEndpoint(input.Credentials); err != nil {
@@ -573,6 +581,49 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 		account.LoadFactor = input.LoadFactor
 	}
 	return account, nil
+}
+
+func validateVideoAccountCredentials(credentials map[string]any) error {
+	if credentials == nil {
+		return errors.New("video accounts require credentials")
+	}
+	provider, _ := credentials["video_provider"].(string)
+	if strings.TrimSpace(provider) != "" {
+		if _, ok := LookupVideoProvider(provider); !ok {
+			return errors.New("video_provider must be seedance, wan, or minimax")
+		}
+	}
+	protocol, _ := credentials["video_protocol"].(string)
+	if strings.TrimSpace(protocol) != "" {
+		definition, ok := LookupVideoProvider(provider)
+		if strings.TrimSpace(provider) == "" {
+			definition, ok = LookupVideoProvider(VideoProviderSeedance)
+		}
+		if !ok || !containsVideoProtocol(definition.Protocols, strings.ToLower(strings.TrimSpace(protocol))) {
+			return errors.New("video_protocol must be openai, ark, or native")
+		}
+	}
+	if strings.TrimSpace(stringCredential(credentials, "base_url")) == "" {
+		return errors.New("video accounts require a custom base_url")
+	}
+	if strings.TrimSpace(stringCredential(credentials, "api_key")) == "" {
+		return errors.New("video accounts require an api_key")
+	}
+	return nil
+}
+
+func containsVideoProtocol(protocols []string, wanted string) bool {
+	for _, protocol := range protocols {
+		if protocol == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func stringCredential(credentials map[string]any, key string) string {
+	value, _ := credentials[key].(string)
+	return value
 }
 
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
@@ -782,6 +833,14 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		// Strip SSO/password residue that must never sit next to OAuth tokens.
 		account.Credentials = SanitizeStoredCredentials(account.Platform, account.Credentials)
+	}
+	if account.Platform == PlatformVideo {
+		if account.Type != AccountTypeAPIKey {
+			return nil, errors.New("video accounts only support apikey credentials")
+		}
+		if err := validateVideoAccountCredentials(account.Credentials); err != nil {
+			return nil, err
+		}
 	}
 	// 放在 credentials 分支之外：只改账号类型（不带 credentials）的更新同样要拦，
 	// 否则 api_key 账号改成 OAuth 后会把带变量的覆写值留在 OAuth 账号上。

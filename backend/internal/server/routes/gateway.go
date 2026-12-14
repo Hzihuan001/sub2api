@@ -106,7 +106,7 @@ func RegisterGatewayRoutes(
 		}
 	}
 	videoGenerationHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformOpenAI {
+		if getGroupPlatform(c) == service.PlatformOpenAI || getGroupPlatform(c) == service.PlatformVideo {
 			h.OpenAIGateway.SeedanceVideos(c)
 			return
 		}
@@ -126,7 +126,7 @@ func RegisterGatewayRoutes(
 		})
 	}
 	videoStatusHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformOpenAI {
+		if getGroupPlatform(c) == service.PlatformOpenAI || getGroupPlatform(c) == service.PlatformVideo {
 			h.OpenAIGateway.SeedanceVideos(c)
 			return
 		}
@@ -150,7 +150,7 @@ func RegisterGatewayRoutes(
 		})
 	}
 	videoContentHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformOpenAI {
+		if getGroupPlatform(c) == service.PlatformOpenAI || getGroupPlatform(c) == service.PlatformVideo {
 			h.OpenAIGateway.SeedanceVideos(c)
 			return
 		}
@@ -237,6 +237,9 @@ func RegisterGatewayRoutes(
 	{
 		// /v1/messages: auto-route based on group platform
 		gateway.POST("/messages", handler.KeyRouteDispatch(func(c *gin.Context) {
+			if rejectVideoPlatformText(c) {
+				return
+			}
 			if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.Messages(c)
 				return
@@ -260,6 +263,9 @@ func RegisterGatewayRoutes(
 		gateway.GET("/live/:call_id", h.OpenAIGateway.LiveSideband)
 		// OpenAI Responses API: auto-route based on group platform
 		gateway.POST("/responses", handler.KeyRouteDispatch(func(c *gin.Context) {
+			if rejectVideoPlatformText(c) {
+				return
+			}
 			if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.Responses(c)
 				return
@@ -267,6 +273,9 @@ func RegisterGatewayRoutes(
 			h.Gateway.Responses(c)
 		}))
 		gateway.POST("/responses/*subpath", guardResponsesSubpath(func(c *gin.Context) {
+			if rejectVideoPlatformText(c) {
+				return
+			}
 			dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Responses, h.Gateway.Responses)
 		}))
 		gateway.POST("/alpha/search", h.OpenAIGateway.AlphaSearch)
@@ -275,6 +284,9 @@ func RegisterGatewayRoutes(
 		})
 		// OpenAI Chat Completions API: auto-route based on group platform
 		gateway.POST("/chat/completions", handler.KeyRouteDispatch(func(c *gin.Context) {
+			if rejectVideoPlatformText(c) {
+				return
+			}
 			if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.ChatCompletions(c)
 				return
@@ -409,6 +421,9 @@ func RegisterGatewayRoutes(
 
 	// OpenAI Responses API（不带v1前缀的别名）— auto-route based on group platform
 	responsesHandler := handler.KeyRouteDispatch(func(c *gin.Context) {
+		if rejectVideoPlatformText(c) {
+			return
+		}
 		if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 			h.OpenAIGateway.Responses(c)
 			return
@@ -449,6 +464,9 @@ func RegisterGatewayRoutes(
 	}
 	// OpenAI Chat Completions API（不带v1前缀的别名）— auto-route based on group platform
 	rootRoute(http.MethodPost, "/chat/completions", bodyLimit, handler.KeyRouteDispatch(func(c *gin.Context) {
+		if rejectVideoPlatformText(c) {
+			return
+		}
 		if isOpenAIResponsesCompatibleGatewayPlatform(c) {
 			h.OpenAIGateway.ChatCompletions(c)
 			return
@@ -599,9 +617,31 @@ func getGroupPlatform(c *gin.Context) string {
 	return apiKey.Group.Platform
 }
 
-// isOpenAICompatibleGatewayFamilyPlatform 报告单个平台是否经 OpenAI 网关转发
-// （openai、grok 与多协议 API Key 供应商，见平台清单）。
+// rejectVideoPlatformText keeps the independent video account platform scoped
+// to asynchronous video task routes. It is called after API-key and group
+// middleware, so the client receives the same feature-gate envelope as other
+// unsupported platform endpoints.
+func rejectVideoPlatformText(c *gin.Context) bool {
+	if getGroupPlatform(c) != service.PlatformVideo {
+		return false
+	}
+	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
+		"error": gin.H{
+			"type":    "not_found_error",
+			"message": "Text API is not supported for the video platform",
+		},
+	})
+	return true
+}
+
+// isOpenAICompatibleGatewayFamilyPlatform 报告文本端点是否进入 OpenAI 网关
+// （openai、grok 与多协议 API Key 供应商，见平台清单）。独立 video 平台虽
+// 复用同一底层网关，但只开放视频任务路由，不能承接聊天、Responses 或嵌入端点。
 func isOpenAICompatibleGatewayFamilyPlatform(platform string) bool {
+	if platform == service.PlatformVideo {
+		return false
+	}
 	return domain.UsesOpenAIGateway(platform)
 }
 

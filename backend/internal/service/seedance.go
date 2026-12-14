@@ -168,8 +168,13 @@ func ParseSeedanceVideoRequest(body []byte) (GrokMediaRequestInfo, error) {
 // ForwardSeedance preserves the Ark protocol, including multimodal content and
 // future fields. Only model is rewritten using the account's configured mapping.
 func (s *OpenAIGatewayService) ForwardSeedance(ctx context.Context, c *gin.Context, account *Account, endpoint GrokMediaEndpoint, taskID string, body []byte) (*OpenAIForwardResult, error) {
+	if account != nil && account.Platform == PlatformVideo {
+		if err := account.ValidateVideoProtocolForEndpoint(endpoint); err != nil {
+			return nil, err
+		}
+	}
 	if !account.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilitySeedance) || !endpoint.IsSeedance() {
-		return nil, fmt.Errorf("seedance requires an OpenAI API key account with a custom base URL")
+		return nil, fmt.Errorf("seedance requires an OpenAI or video API key account with a custom base URL")
 	}
 	if endpoint.IsSeedanceVideo() {
 		return s.forwardSeedanceVideo(ctx, c, account, endpoint, taskID, body)

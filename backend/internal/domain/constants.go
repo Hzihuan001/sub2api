@@ -42,7 +42,24 @@ const (
 	PlatformCline = "cline"
 	// PlatformOllamaCloud 是 Ollama Cloud 订阅制聚合上游（多协议 API Key 网关）。
 	PlatformOllamaCloud = "ollama_cloud"
-	PlatformComposite   = "composite"
+	// PlatformVideo is the independent video-generation account platform. It
+	// uses the OpenAI gateway's task transport while keeping video suppliers
+	// separate from text OpenAI accounts.
+	PlatformVideo     = "video"
+	PlatformComposite = "composite"
+)
+
+// Video provider and protocol identifiers are stored in video account
+// credentials. They let supplier-specific adapters evolve without changing
+// the account platform or public task routes.
+const (
+	VideoProviderSeedance = "seedance"
+	VideoProviderWan      = "wan"
+	VideoProviderMiniMax  = "minimax"
+
+	VideoProtocolOpenAI = "openai"
+	VideoProtocolArk    = "ark"
+	VideoProtocolNative = "native"
 )
 
 // Account mode constants 区分国产供应商的「按量付费（余额）」与「Coding Plan」两种接入方式。

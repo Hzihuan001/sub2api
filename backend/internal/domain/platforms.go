@@ -45,6 +45,10 @@ var platformList = []PlatformSpec{
 	// upgrades.
 	{ID: PlatformKiro, DisplayName: "Kiro", Gateway: PlatformGatewayAnthropic},
 	{ID: PlatformGrok, DisplayName: "Grok", Gateway: PlatformGatewayOpenAI, LiteLLMProvider: "xai"},
+	// Video suppliers use the OpenAI gateway task transport, but are kept in a
+	// dedicated platform so future Wan/MiniMax adapters do not mix with text
+	// OpenAI account selection.
+	{ID: PlatformVideo, DisplayName: "视频生成", Gateway: PlatformGatewayOpenAI},
 	{ID: PlatformKimi, DisplayName: "Kimi", Gateway: PlatformGatewayOpenAI, CNProvider: true, LiteLLMProvider: "moonshot"},
 	{ID: PlatformZhipu, DisplayName: "Zhipu GLM", Gateway: PlatformGatewayOpenAI, CNProvider: true, LiteLLMProvider: "zhipu"},
 	{ID: PlatformDeepseek, DisplayName: "DeepSeek", Gateway: PlatformGatewayOpenAI, CNProvider: true, LiteLLMProvider: "deepseek"},

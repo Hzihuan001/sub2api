@@ -22,8 +22,8 @@ func (h *OpenAIGatewayHandler) SeedanceTasks(c *gin.Context) {
 		}
 	}
 	key, ok := middleware.GetAPIKeyFromContext(c)
-	if !ok || key.Group == nil || (key.Group.Platform != service.PlatformOpenAI && key.Group.Platform != service.PlatformComposite) {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", "Seedance requires an OpenAI or composite group")
+	if !ok || key.Group == nil || (key.Group.Platform != service.PlatformOpenAI && key.Group.Platform != service.PlatformVideo && key.Group.Platform != service.PlatformComposite) {
+		h.errorResponse(c, http.StatusForbidden, "permission_error", "Seedance requires an OpenAI, video, or composite group")
 		return
 	}
 	endpoint := service.SeedanceEndpointCreate
@@ -87,7 +87,10 @@ func (h *OpenAIGatewayHandler) CompositeVideoLookup(c *gin.Context) {
 				c.Request.Context(), apiKey.GroupID, service.SeedanceTaskKey(requestID), subject.UserID, apiKey.ID,
 			)
 		}
-		if err == nil && platform == service.PlatformOpenAI {
+		if err == nil && (platform == service.PlatformOpenAI || platform == service.PlatformVideo) {
+			// The lookup URL has no model, so preserve the task's concrete
+			// platform for the shared media handler and scheduler.
+			c.Request = c.Request.WithContext(service.WithResolvedTargetPlatform(c.Request.Context(), platform))
 			h.SeedanceVideos(c)
 			return
 		}

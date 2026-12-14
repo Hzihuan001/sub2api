@@ -2369,6 +2369,11 @@ func TestDefaultModelsListCandidateIDs_KiroUsesKiroDefaultModels(t *testing.T) {
 	require.NotEqual(t, defaultModelsListCandidateIDs(PlatformAnthropic), ids)
 }
 
+func TestDefaultModelsListCandidateIDs_VideoUsesSeedanceAliases(t *testing.T) {
+	ids := defaultModelsListCandidateIDs(PlatformVideo)
+	require.Equal(t, []string{"seedance-video", "seedance-2.0-720p", "seedance-2.5-720p"}, ids)
+}
+
 func TestGetGroupModelsListCandidates_KiroCreateUsesKiroDefaults(t *testing.T) {
 	svc := &adminServiceImpl{}
 	ids, err := svc.GetGroupModelsListCandidates(context.Background(), 0, PlatformKiro)

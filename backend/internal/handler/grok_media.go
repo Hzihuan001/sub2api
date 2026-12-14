@@ -67,6 +67,20 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
+	// The independent video platform reuses the Seedance task transport while
+	// selecting only video accounts. Legacy OpenAI Seedance groups continue to
+	// use the OpenAI platform selector.
+	if endpoint.IsSeedance() {
+		if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformVideo {
+			platform = service.PlatformVideo
+		}
+		// Composite video groups resolve the concrete platform from the model
+		// before this handler runs. Use that decision for account selection so a
+		// video account is never mixed with the legacy OpenAI Seedance pool.
+		if resolved, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok && resolved == service.PlatformVideo {
+			platform = service.PlatformVideo
+		}
+	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")

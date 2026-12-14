@@ -97,6 +97,15 @@ func TestSeedanceValidationAndCapability(t *testing.T) {
 	a.Type = AccountTypeAPIKey
 	delete(a.Credentials, "openai_capabilities")
 	require.False(t, a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilitySeedance))
+
+	video := &Account{Platform: PlatformVideo, Type: AccountTypeAPIKey, Credentials: map[string]any{
+		"base_url":       "https://video.example/v1",
+		"api_key":        "sk-video",
+		"video_provider": VideoProviderSeedance,
+	}}
+	require.True(t, video.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilitySeedance))
+	video.Credentials["video_provider"] = VideoProviderWan
+	require.False(t, video.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilitySeedance))
 }
 
 func TestSeedancePreservesUpstreamErrorsWithoutRetry(t *testing.T) {

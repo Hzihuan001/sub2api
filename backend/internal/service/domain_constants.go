@@ -44,6 +44,7 @@ const (
 	PlatformGemini      = domain.PlatformGemini
 	PlatformAntigravity = domain.PlatformAntigravity
 	PlatformGrok        = domain.PlatformGrok
+	PlatformVideo       = domain.PlatformVideo
 	// 国产 OpenAI 兼容供应商（与 grok 一样经 OpenAI 网关转发）。
 	PlatformKimi        = domain.PlatformKimi
 	PlatformZhipu       = domain.PlatformZhipu
@@ -59,6 +60,16 @@ const (
 	// PlatformKiro is retained for unsupported-platform threshold tests and legacy
 	// account rows. Scheduling-threshold evaluation never pauses kiro accounts.
 	PlatformKiro = domain.PlatformKiro
+)
+
+// Video provider and protocol identifiers stored in video account credentials.
+const (
+	VideoProviderSeedance = domain.VideoProviderSeedance
+	VideoProviderWan      = domain.VideoProviderWan
+	VideoProviderMiniMax  = domain.VideoProviderMiniMax
+	VideoProtocolOpenAI   = domain.VideoProtocolOpenAI
+	VideoProtocolArk      = domain.VideoProtocolArk
+	VideoProtocolNative   = domain.VideoProtocolNative
 )
 
 // 账号接入模式（国产供应商）：按量付费 vs Coding Plan。

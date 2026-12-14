@@ -34,13 +34,27 @@ func TestSeedanceRejectsOtherPlatforms(t *testing.T) {
 }
 
 func TestSeedanceVideoRoutesAreAvailableToOpenAIGroup(t *testing.T) {
-	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
-	for _, path := range []string{"/v1/videos", "/v1/videos/generations"} {
+	for _, platform := range []string{service.PlatformOpenAI, service.PlatformVideo} {
+		router := newGatewayRoutesTestRouter(platform)
+		for _, path := range []string{"/v1/videos", "/v1/videos/generations"} {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"seedance-2.0-720p","prompt":"waves"}`))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(w, req)
+			require.NotEqual(t, http.StatusNotFound, w.Code, platform+" "+path)
+			require.NotContains(t, w.Body.String(), "Videos API is not supported for this platform")
+		}
+	}
+}
+
+func TestVideoPlatformRejectsTextEndpoints(t *testing.T) {
+	router := newGatewayRoutesTestRouter(service.PlatformVideo)
+	for _, path := range []string{"/v1/chat/completions", "/v1/responses", "/chat/completions", "/responses"} {
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"seedance-2.0-720p","prompt":"waves"}`))
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"seedance-video","messages":[]}`))
 		req.Header.Set("Content-Type", "application/json")
 		router.ServeHTTP(w, req)
-		require.NotEqual(t, http.StatusNotFound, w.Code, path)
-		require.NotContains(t, w.Body.String(), "Videos API is not supported for this platform")
+		require.Equal(t, http.StatusNotFound, w.Code, path)
+		require.Contains(t, w.Body.String(), "video platform", path)
 	}
 }

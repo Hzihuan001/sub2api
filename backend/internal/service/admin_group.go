@@ -392,6 +392,10 @@ func defaultModelsListCandidateIDs(platform string) []string {
 		return ids
 	case PlatformGrok:
 		return xai.DefaultModelIDs()
+	case PlatformVideo:
+		// Keep the public aliases small and provider-neutral. Actual upstream
+		// model IDs remain configurable through account model_mapping.
+		return []string{"seedance-video", "seedance-2.0-720p", "seedance-2.5-720p"}
 	case PlatformOpenCodeGo:
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformTypeSafe:
@@ -417,7 +421,7 @@ func defaultModelsListCandidateIDs(platform string) []string {
 // gates OpenAI image generation there.
 func DefaultAllowImageGenerationForPlatform(platform string) bool {
 	switch platform {
-	case PlatformGrok, PlatformGemini, PlatformAntigravity:
+	case PlatformGrok, PlatformGemini, PlatformAntigravity, PlatformVideo:
 		return true
 	default:
 		return false
