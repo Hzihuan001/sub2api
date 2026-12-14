@@ -425,6 +425,78 @@ func TestBuildUpstreamModelsRequestsForAPIKeyAccounts(t *testing.T) {
 	require.Equal(t, "antigravity-key", antigravityReq.Header.Get("x-api-key"))
 }
 
+func TestBuildUpstreamModelsRequestSupportsVideoOpenAIProtocol(t *testing.T) {
+	t.Parallel()
+
+	svc := &AccountTestService{cfg: upstreamModelSyncTestConfig()}
+	account := &Account{
+		Platform: PlatformVideo,
+		Type:     AccountTypeAPIKey,
+		Credentials: map[string]any{
+			"api_key":        "video-key",
+			"base_url":       "https://video.example.com",
+			"video_provider": VideoProviderSeedance,
+			"video_protocol": VideoProtocolOpenAI,
+		},
+	}
+
+	req, err := svc.buildUpstreamModelsRequest(context.Background(), account)
+	require.NoError(t, err)
+	require.Equal(t, "https://video.example.com/v1/models", req.URL.String())
+	require.Equal(t, "Bearer video-key", req.Header.Get("Authorization"))
+}
+
+func TestBuildUpstreamModelsRequestRejectsNonOpenAIVideoProtocols(t *testing.T) {
+	t.Parallel()
+
+	svc := &AccountTestService{cfg: upstreamModelSyncTestConfig()}
+	for _, protocol := range []string{VideoProtocolArk, VideoProtocolNative} {
+		t.Run(protocol, func(t *testing.T) {
+			account := &Account{
+				Platform: PlatformVideo,
+				Type:     AccountTypeAPIKey,
+				Credentials: map[string]any{
+					"api_key":        "video-key",
+					"base_url":       "https://video.example.com",
+					"video_provider": VideoProviderSeedance,
+					"video_protocol": protocol,
+				},
+			}
+			_, err := svc.buildUpstreamModelsRequest(context.Background(), account)
+			require.Error(t, err)
+			var syncErr *UpstreamModelSyncError
+			require.ErrorAs(t, err, &syncErr)
+			require.Equal(t, UpstreamModelSyncErrorUnsupported, syncErr.Kind)
+		})
+	}
+}
+
+func TestFetchUpstreamSupportedModelsParsesVideoOpenAIResponse(t *testing.T) {
+	t.Parallel()
+
+	upstream := &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"data":[{"id":"seedance-2.0-720p"},{"id":"wan-3.0-1080p"}]}`)),
+	}}
+	svc := &AccountTestService{httpUpstream: upstream, cfg: upstreamModelSyncTestConfig()}
+	models, err := svc.FetchUpstreamSupportedModels(context.Background(), &Account{
+		ID:       24,
+		Platform: PlatformVideo,
+		Type:     AccountTypeAPIKey,
+		Credentials: map[string]any{
+			"api_key":        "video-key",
+			"base_url":       "https://video.example.com",
+			"video_provider": VideoProviderSeedance,
+			"video_protocol": VideoProtocolOpenAI,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"seedance-2.0-720p", "wan-3.0-1080p"}, models)
+	require.Equal(t, "https://video.example.com/v1/models", upstream.lastReq.URL.String())
+	require.Equal(t, "Bearer video-key", upstream.lastReq.Header.Get("Authorization"))
+}
+
 func TestBuildUpstreamModelsRequestSupportsGrokOAuth(t *testing.T) {
 	t.Parallel()
 

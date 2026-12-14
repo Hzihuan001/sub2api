@@ -1005,6 +1005,12 @@ func (s *AccountTestService) buildUpstreamModelsRequest(ctx context.Context, acc
 		return s.buildAntigravityAPIKeyModelsRequest(ctx, account)
 	case account.IsGrok():
 		return s.buildGrokUpstreamModelsRequest(ctx, account)
+	case account.Platform == PlatformVideo:
+		// The independent video platform can use the OpenAI-compatible model
+		// catalog when its provider adapter is configured for the OpenAI video
+		// protocol. Ark/native task protocols do not imply an OpenAI /v1/models
+		// endpoint and remain explicitly unsupported here.
+		return s.buildVideoOpenAIModelsRequest(ctx, account)
 	case account.IsOpenAI() || account.IsMultiProtocolAPIKey():
 		// 多协议 API Key 供应商（国产厂商与聚合平台）复用 OpenAI /v1/models 探测。
 		return s.buildOpenAIUpstreamModelsRequest(ctx, account)
@@ -1017,6 +1023,50 @@ func (s *AccountTestService) buildUpstreamModelsRequest(ctx context.Context, acc
 			fmt.Sprintf("Unsupported platform for upstream model sync: %s", account.Platform), nil,
 		)
 	}
+}
+
+// buildVideoOpenAIModelsRequest discovers models for an independent video
+// account through the provider's OpenAI-compatible /v1/models endpoint. Video
+// accounts do not satisfy IsOpenAI(), so they cannot reuse the ordinary OpenAI
+// API-key builder directly. Keep the protocol gate here to prevent Ark/native
+// accounts from being sent to an unrelated endpoint.
+func (s *AccountTestService) buildVideoOpenAIModelsRequest(ctx context.Context, account *Account) (*http.Request, error) {
+	if account == nil {
+		return nil, newUpstreamModelSyncConfigError("Account is required", nil)
+	}
+	if account.Type != AccountTypeAPIKey {
+		return nil, newUpstreamModelSyncUnsupportedError(
+			fmt.Sprintf("Unsupported video account type for upstream model sync: %s", account.Type), nil,
+		)
+	}
+	if account.VideoProtocol() != VideoProtocolOpenAI {
+		return nil, newUpstreamModelSyncUnsupportedError(
+			fmt.Sprintf("Video model sync requires the OpenAI video protocol, got %q", account.VideoProtocol()), nil,
+		)
+	}
+	if !account.SupportsVideoProvider() {
+		return nil, newUpstreamModelSyncConfigError("Video account provider or credentials are not configured for model sync", nil)
+	}
+	apiKey := strings.TrimSpace(account.GetCredential("api_key"))
+	baseURL := strings.TrimSpace(account.GetCredential("base_url"))
+	if apiKey == "" {
+		return nil, newUpstreamModelSyncConfigError("No video API key is available", nil)
+	}
+	if baseURL == "" {
+		return nil, newUpstreamModelSyncConfigError("No video base URL is configured", nil)
+	}
+	normalizedBaseURL, err := s.validateUpstreamBaseURL(baseURL)
+	if err != nil {
+		return nil, newUpstreamModelSyncConfigError("Invalid video base URL", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, buildOpenAIModelsURL(normalizedBaseURL), nil)
+	if err != nil {
+		return nil, newUpstreamModelSyncConfigError("Invalid video model list URL", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	account.ApplyHeaderOverrides(withoutHeaderOverrideRequestScope(req.Context()), req.Header)
+	return req, nil
 }
 
 func (s *AccountTestService) buildGrokUpstreamModelsRequest(ctx context.Context, account *Account) (*http.Request, error) {
