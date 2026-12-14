@@ -141,3 +141,38 @@ func TestCalculateRecordUsageCost_MediaReasoningPricing(t *testing.T) {
 		}
 	}
 }
+
+func TestCalculateRecordUsageCost_SeedanceGroupPerRequestPricing(t *testing.T) {
+	groupID := int64(77)
+	model := "seedance-2.0-720p"
+	price := 2.0
+	resolver := newOpenAIImageChannelPricingResolverForTest(t, groupID, model, price)
+	group := &Group{
+		ID:       groupID,
+		Platform: PlatformOpenAI,
+		Hydrated: true,
+		ModelPricing: []ChannelModelPricing{{
+			Models:          []string{model},
+			BillingMode:     BillingModePerRequest,
+			PerRequestPrice: &price,
+		}},
+	}
+	apiKey := &APIKey{GroupID: &groupID, Group: group}
+	svc := &OpenAIGatewayService{
+		billingService: resolver.billingService,
+		resolver:       resolver,
+	}
+
+	cost, err := svc.calculateOpenAIRecordUsageCost(
+		context.Background(),
+		&OpenAIForwardResult{Model: model, VideoCount: 1, VideoDurationSeconds: 15},
+		apiKey,
+		[]string{model},
+		1, 1, 1, 1,
+		UsageTokens{}, "", nil, false, time.Time{},
+	)
+
+	require.NoError(t, err)
+	require.InDelta(t, price, cost.TotalCost, 1e-12)
+	require.Equal(t, string(BillingModeVideo), cost.BillingMode)
+}

@@ -302,8 +302,10 @@ func TestGatewayRoutesCompositeChatCompletionsWithGrokModelUsesOpenAIGateway(t *
 	}
 }
 
-func TestGatewayRoutesNonGrokVideosAreRejectedAtPlatformGate(t *testing.T) {
-	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
+func TestGatewayRoutesUnsupportedVideoPlatformsAreRejectedAtPlatformGate(t *testing.T) {
+	// OpenAI groups now own the direct Seedance `/v1/videos` protocol. Keep
+	// this gate assertion for platforms that cannot serve either video family.
+	router := newGatewayRoutesTestRouter(service.PlatformAnthropic)
 
 	for _, tc := range []struct {
 		method string

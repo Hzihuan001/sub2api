@@ -85,7 +85,7 @@ describe('scheduled test result selection', () => {
     expect(wrapper.html()).toBe(current)
   })
 
-  it('offers xhigh for channel showcase test plans, but not connection tests', async () => {
+  it('offers xhigh for every scheduled test plan', async () => {
     const wrapper = await openPanel()
     await wrapper.find('button.btn-primary').trigger('click')
     await flushPromises()
@@ -95,9 +95,10 @@ describe('scheduled test result selection', () => {
       Array.from((select.element as HTMLSelectElement).options).some(option => option.value === 'pelican')
     )
     expect(testKind).toBeDefined()
-    expect(wrapper.findAll('select').some(select =>
+    const defaultEffort = wrapper.findAll('select').find(select =>
       Array.from((select.element as HTMLSelectElement).options).some(option => option.value === 'xhigh')
-    )).toBe(false)
+    )
+    expect(defaultEffort).toBeDefined()
 
     await testKind!.setValue('pelican')
     const effort = wrapper.findAll('select').find(select =>
@@ -134,6 +135,30 @@ describe('scheduled test result selection', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
       account_id: 1, group_id: 7, model_id: 'gpt-6.1-sol',
       test_kind: 'pelican', thinking_effort: 'xhigh',
+    }))
+  })
+
+  it('includes the selected reasoning effort when creating a connection plan', async () => {
+    create.mockResolvedValueOnce({ id: 3 })
+    const wrapper = await openPanel()
+    await wrapper.get('button.btn-primary').trigger('click')
+    const effort = wrapper.findAll('select').find(select =>
+      Array.from((select.element as HTMLSelectElement).options).some(option => option.value === 'high')
+    )
+    expect(effort).toBeDefined()
+    await effort!.setValue('high')
+    const form = (wrapper.vm as unknown as { newPlan: { model_id: string; cron_expression: string } }).newPlan
+    form.model_id = 'gpt-6.1-sol'
+    form.cron_expression = '0 * * * *'
+    await wrapper.vm.$nextTick()
+    const save = wrapper.findAll('button').find(button => button.text() === 'common.save')
+    expect(save).toBeDefined()
+    await save!.trigger('click')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      account_id: 1, group_id: null, model_id: 'gpt-6.1-sol',
+      test_kind: 'connection', thinking_effort: 'high',
     }))
   })
 

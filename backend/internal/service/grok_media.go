@@ -50,11 +50,12 @@ func (e GrokMediaEndpoint) RequiresRequestBody() bool {
 }
 
 func (e GrokMediaEndpoint) IsVideoLookupRequest() bool {
-	return e == GrokMediaEndpointVideoStatus || e == GrokMediaEndpointVideoContent || e == SeedanceEndpointStatus || e == SeedanceEndpointDelete
+	return e == GrokMediaEndpointVideoStatus || e == GrokMediaEndpointVideoContent || e == SeedanceEndpointStatus || e == SeedanceEndpointDelete ||
+		e == SeedanceVideoEndpointStatus || e == SeedanceVideoEndpointDelete || e == SeedanceVideoEndpointContent
 }
 
 func (e GrokMediaEndpoint) IsGenerationRequest() bool {
-	if e == SeedanceEndpointCreate {
+	if e == SeedanceEndpointCreate || e == SeedanceVideoEndpointCreate {
 		return true
 	}
 	switch e {
@@ -344,6 +345,33 @@ func (s *OpenAIGatewayService) ResolveGrokMediaVideoRequestAccount(
 		return 0, fmt.Errorf("grok video request binding is invalid")
 	}
 	return s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), cacheKey)
+}
+
+// ResolveMediaVideoRequestPlatform returns the protocol platform of the
+// account bound to an asynchronous video task. Composite groups do not carry
+// a model on status/content requests, so callers use this binding to dispatch
+// the lookup to the same protocol used by task creation.
+func (s *OpenAIGatewayService) ResolveMediaVideoRequestPlatform(
+	ctx context.Context,
+	groupID *int64,
+	requestID string,
+	userID, apiKeyID int64,
+) (string, error) {
+	accountID, err := s.ResolveGrokMediaVideoRequestAccount(ctx, groupID, requestID, userID, apiKeyID)
+	if err != nil {
+		return "", err
+	}
+	if accountID <= 0 || s.accountRepo == nil {
+		return "", fmt.Errorf("video request account is unavailable")
+	}
+	account, err := s.accountRepo.GetByID(ctx, accountID)
+	if err != nil {
+		return "", err
+	}
+	if account == nil {
+		return "", fmt.Errorf("video request account is unavailable")
+	}
+	return account.Platform, nil
 }
 
 // SelectGrokMediaVideoRequestAccount only admits the already authenticated

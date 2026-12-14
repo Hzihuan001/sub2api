@@ -32,3 +32,15 @@ func TestSeedanceRejectsOtherPlatforms(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, w.Code)
 	}
 }
+
+func TestSeedanceVideoRoutesAreAvailableToOpenAIGroup(t *testing.T) {
+	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
+	for _, path := range []string{"/v1/videos", "/v1/videos/generations"} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"seedance-2.0-720p","prompt":"waves"}`))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(w, req)
+		require.NotEqual(t, http.StatusNotFound, w.Code, path)
+		require.NotContains(t, w.Body.String(), "Videos API is not supported for this platform")
+	}
+}

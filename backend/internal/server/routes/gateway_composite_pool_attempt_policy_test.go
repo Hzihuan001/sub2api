@@ -418,8 +418,8 @@ func newCompositePoolAttemptPolicyRouter(t *testing.T, in attemptPolicyRouterInp
 	genericGateway := service.NewGatewayService(
 		repo, groupRepo, nil, nil, nil, nil, nil, nil, cfg, nil,
 		concurrencyService, billingService, nil, billingCache, nil,
-		in.upstream, deferred, nil, nil, nil, nil, nil, nil, channelSvc, nil,
-		compositeResolver, nil, nil,
+		in.upstream, deferred, nil, nil, nil, nil, nil, nil, nil, nil,
+		channelSvc, pricingResolver, compositeResolver, nil, nil,
 	)
 	openAIGateway := service.NewOpenAIGatewayService(
 		repo, nil, nil, in.userRepo, nil, nil, in.stickyCache, cfg, nil, concurrencyService,
@@ -431,7 +431,7 @@ func newCompositePoolAttemptPolicyRouter(t *testing.T, in attemptPolicyRouterInp
 		Gateway: handler.NewGatewayHandler(
 			genericGateway, nil, nil, nil, nil,
 			concurrencyService, billingCache, nil, nil, nil, nil, nil, nil,
-			cfg, nil,
+			nil, cfg, nil,
 		),
 		OpenAIGateway: handler.NewOpenAIGatewayHandler(
 			openAIGateway, concurrencyService, billingCache, &service.APIKeyService{},

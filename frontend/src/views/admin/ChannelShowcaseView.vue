@@ -123,7 +123,7 @@
         </div>
       </div>
     </BaseDialog>
-    <ScheduledTestsPanel :show="scheduleAccountId !== null" :account-id="scheduleAccountId" :model-options="scheduleModelOptions" :group-options="scheduleGroupOptions" @close="closeSchedulePanel" />
+    <ScheduledTestsPanel :show="scheduleAccountId !== null" :account-id="scheduleAccountId" :model-options="scheduleModelOptions" :group-options="scheduleGroupOptions" initial-test-kind="pelican" @close="closeSchedulePanel" />
   </AppLayout>
 </template>
 

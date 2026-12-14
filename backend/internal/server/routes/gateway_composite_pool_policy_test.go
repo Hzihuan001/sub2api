@@ -282,7 +282,7 @@ func newCompositePoolPolicyTestRouter(t *testing.T, in poolPolicyRouterInput) (*
 		repo, groupRepo, nil, nil, nil, nil, nil, nil, cfg, nil,
 		concurrencyService, billingService, nil, billingCache, nil,
 		in.upstream, deferred, nil, nil, nil, nil, nil, nil, nil, nil,
-		compositeResolver, nil, nil,
+		nil, nil, compositeResolver, nil, nil,
 	)
 	openAIGateway := service.NewOpenAIGatewayService(
 		repo, nil, nil, nil, nil, nil, newStickyMemoryGatewayCache(), cfg, nil, concurrencyService,
@@ -294,7 +294,7 @@ func newCompositePoolPolicyTestRouter(t *testing.T, in poolPolicyRouterInput) (*
 		Gateway: handler.NewGatewayHandler(
 			genericGateway, openAIGateway, nil, nil, nil,
 			concurrencyService, billingCache, nil, nil, nil, nil, nil, nil,
-			cfg, nil,
+			nil, cfg, nil,
 		),
 		OpenAIGateway: handler.NewOpenAIGatewayHandler(
 			openAIGateway, concurrencyService, billingCache, &service.APIKeyService{},
@@ -393,12 +393,12 @@ func TestCompositePoolPreviousResponseIDRejectsWithoutPin(t *testing.T) {
 	// 预绑定 response 归属（模拟该 prevID 属于本用户的历史响应）。
 	require.NoError(t, openAIGateway.BindOpenAIHTTPResponseOwner(context.Background(), poolPolicyGroupID, "resp_owned", poolPolicyUserID, 4202))
 
-	// 请求 B（同会话 + prevID）：未命中 pin → 拒绝且不外呼。
+// 请求 B（同会话 + prevID）：未命中 pin → 仅移除不可迁移的 provider
+// 引用，保留当前输入继续转发。
 	wB := postPoolPolicyRequest(t, router, "/v1/responses",
 		`{"model":"deepseek-flash","input":"hi","prompt_cache_key":"sess-pool-guard","previous_response_id":"resp_owned","stream":false}`)
 
-	require.Equal(t, http.StatusBadRequest, wB.Code, wB.Body.String())
-	require.Contains(t, wB.Body.String(), "previous_response_id")
+	require.Equal(t, http.StatusOK, wB.Code, wB.Body.String())
 	require.Equal(t, acquireAfterA, cache.acquireAccountCalls.Load()-1,
 		"request B must pre-acquire the account slot once via the sticky layer")
 	require.Equal(t, acquireAfterA+1, cache.releaseAccountCalls.Load(),
@@ -583,10 +583,12 @@ func TestCompositePoolPreviousResponseIDRejectsCrossCNSelection(t *testing.T) {
 	wB := postPoolPolicyRequest(t, router, "/v1/responses",
 		`{"model":"pool-model","input":"continue","prompt_cache_key":"sess-cross-b","previous_response_id":"`+responseID+`","stream":false}`)
 
-	require.Equal(t, http.StatusTooManyRequests, wB.Code, wB.Body.String())
+	require.Equal(t, http.StatusOK, wB.Code, wB.Body.String())
 	for _, record := range upstream.capturedSnapshot()[capturedBefore:] {
-		require.NotEqual(t, "kimi-pool-fake.test", record.host,
-			"the non-owning CN account must never receive the old prevID")
+		if record.host == "kimi-pool-fake.test" {
+			require.False(t, gjson.GetBytes(record.body, "previous_response_id").Exists(),
+				"the non-owning CN account must never receive the old prevID")
+		}
 	}
 
 	// 第三条：上游恢复，同一续链仍由归属账号服务（绑定未因 429 被删除）。

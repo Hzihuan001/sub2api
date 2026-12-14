@@ -452,9 +452,16 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 		}
 		var result *service.ForwardResult
+		// Keep the native OpenAI result for delegated usage accounting while
+		// adapting it for the generic handler's failover path.
+		var delegatedResult *service.OpenAIForwardResult
 		delegated := false
 		setActualUpstreamEndpoint(c, "")
-		forwardCtx := keyAccountForwardContext(c, c.Request.Context(), account)
+		forwardCtx := c.Request.Context()
+		if isPoolRequest {
+			forwardCtx = compositePoolAttemptContext(forwardCtx, account)
+		}
+		forwardCtx = keyAccountForwardContext(c, forwardCtx, account)
 		if account.Platform == service.PlatformGemini {
 			if h.geminiCompatService == nil {
 				h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "upstream_error", "Gemini compatibility service is not configured")
@@ -474,6 +481,14 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 			setActualUpstreamEndpoint(c, EndpointAntigravityGenerateContent)
 			result, err = h.antigravityGatewayService.ForwardAsChatCompletions(forwardCtx, c, account, forwardBody, parsedReq)
+		} else if compositeOrPoolDispatchActive(isPoolRequest, schedAPIKey) && compositePoolAccountDelegatesChatCompletionsToOpenAI(account) {
+			setOpenAIClientTransportHTTP(c)
+			delegatedResult, err = h.openAIGatewayService.ForwardAsChatCompletions(
+				forwardCtx, c, account, forwardBody, poolPromptCacheKey,
+				strings.TrimSpace(resolveOpenAIMessagesDispatchMappedModel(c, schedAPIKey, reqModel)),
+			)
+			delegated = true
+			result = adaptOpenAIForwardResultToForwardResult(delegatedResult)
 		} else {
 			result, err = h.gatewayService.ForwardAsChatCompletions(forwardCtx, c, account, forwardBody, parsedReq)
 		}
@@ -485,10 +500,32 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		err = keyRouteFirstContentNormalizeError(c, err)
+		if delegated {
+			h.recordDelegatedCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, body,
+				clientRequestedUsageFields(c, billingChannelMapping, reqModel, ""))
+		}
 
 		// 提交 usage 记录。成功路径与"流中断但 Forward 已观测到 usage 的部分结果"
 		// 错误路径共用；failover 错误恒定 result=nil，不会重复计费。
 		submitForwardUsage := func(result *service.ForwardResult) {
+			if delegatedResult != nil {
+				quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+				if isPoolAttempt {
+					quotaPlatform = service.QuotaPlatform(attemptPolicy.AttemptCtx, apiKey)
+				}
+				h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{
+					Result:             delegatedResult,
+					APIKey:             apiKey,
+					Account:            account,
+					Subscription:       subscription,
+					QuotaPlatform:      quotaPlatform,
+					PricingAt:          pricingAt,
+					RequestPayloadHash: service.HashUsageRequestPayload(body),
+					ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, delegatedResult.UpstreamModel),
+					LogComponent:       "handler.gateway.chat_completions",
+				})
+				return
+			}
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
 			requestPayloadHash := service.HashUsageRequestPayload(body)

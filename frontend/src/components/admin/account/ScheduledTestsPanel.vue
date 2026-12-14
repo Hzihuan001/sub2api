@@ -55,7 +55,7 @@
               :searchable="modelOptions.length > 5"
             />
           </div>
-          <div v-if="newPlan.test_kind === 'pelican'">
+          <div>
             <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
               {{ t('admin.scheduledTests.thinkingEffort') }}
             </label>
@@ -199,7 +199,7 @@
               </div>
               <span v-if="plan.test_kind === 'pelican'" class="inline-flex shrink-0 items-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">渠道测智</span>
               <span v-if="plan.test_kind === 'pelican' && plan.group_id" class="inline-flex max-w-40 shrink-0 truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-dark-700 dark:text-dark-300">{{ groupName(plan.group_id) }}</span>
-              <span v-if="plan.test_kind === 'pelican'" class="inline-flex shrink-0 items-center rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+              <span v-if="plan.thinking_effort" class="inline-flex shrink-0 items-center rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
                 {{ t('admin.scheduledTests.thinkingEffort') }}: {{ thinkingEffortLabel(plan.thinking_effort) }}
               </span>
 
@@ -301,7 +301,7 @@
                   :searchable="modelOptions.length > 5"
                 />
               </div>
-              <div v-if="editForm.test_kind === 'pelican'">
+              <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
                   {{ t('admin.scheduledTests.thinkingEffort') }}
                 </label>
@@ -559,6 +559,7 @@ const props = defineProps<{
   accountId: number | null
   modelOptions: SelectOption[]
   groupOptions: AdminGroup[]
+  initialTestKind?: 'connection' | 'pelican'
 }>()
 
 const emit = defineEmits<{
@@ -629,7 +630,7 @@ const newPlan = reactive({
 
 const resetNewPlan = () => {
   newPlan.model_id = ''
-  newPlan.test_kind = 'connection'
+  newPlan.test_kind = props.initialTestKind || 'connection'
   newPlan.group_id = null
   newPlan.test_prompt = ''
   newPlan.thinking_effort = 'default'
@@ -644,6 +645,7 @@ watch(
   () => props.show,
   async (visible) => {
     if (visible && props.accountId) {
+      newPlan.test_kind = props.initialTestKind || 'connection'
       await loadPlans()
     } else {
       plans.value = []
@@ -679,7 +681,7 @@ const handleCreate = async () => {
       model_id: newPlan.model_id,
       test_kind: newPlan.test_kind,
       test_prompt: newPlan.test_prompt,
-      thinking_effort: newPlan.test_kind === 'pelican' ? newPlan.thinking_effort : undefined,
+      thinking_effort: newPlan.thinking_effort,
       cron_expression: newPlan.cron_expression,
       enabled: newPlan.enabled,
       max_results: maxResults,
@@ -735,7 +737,7 @@ const handleEdit = async () => {
       model_id: editForm.model_id,
       test_kind: editForm.test_kind,
       test_prompt: editForm.test_prompt,
-      thinking_effort: editForm.test_kind === 'pelican' ? editForm.thinking_effort : undefined,
+      thinking_effort: editForm.thinking_effort,
       cron_expression: editForm.cron_expression,
       max_results: Number(editForm.max_results) || 100,
       enabled: editForm.enabled,
