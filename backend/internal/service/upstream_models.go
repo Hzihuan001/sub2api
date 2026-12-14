@@ -287,6 +287,12 @@ func (s *AccountTestService) SyncUpstreamModelCatalog(ctx context.Context, accou
 	// omit context windows in public registries. Keep them out of completeness checks
 	// so they do not mask successful agent-model capability sync.
 	capabilityIDs := capabilitySyncModelIDs(enrichIDs)
+	// Independent video accounts use the model IDs for task routing and billing.
+	// Their provider catalog does not need Codex reasoning/context metadata, so do
+	// not make a video sync depend on a models.dev lookup for media-only IDs.
+	if account != nil && account.Platform == PlatformVideo {
+		capabilityIDs = nil
+	}
 
 	source := "upstream"
 	if upstreamCatalogNeedsRegistry(capabilityIDs, catalog.Metadata) {
