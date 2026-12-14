@@ -728,6 +728,9 @@ func TestGatewayModels_VideoGroupListsMappedUpstreamModels(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Equal(t, []string{"seedance-2.0-720p", "seedance-2.5-720p", "wan-3.0-1080p"}, modelIDsForTest(got.Data))
 	require.NotContains(t, modelIDsForTest(got.Data), "claude-opus-4-6")
+	require.Equal(t, "model", got.Data[0].Object)
+	require.Equal(t, int64(1704067200), got.Data[0].Created)
+	require.Equal(t, "openai", got.Data[0].OwnedBy)
 }
 
 func TestGatewayModels_Grok45AdvertisesReasoningEffortForGrokBuild(t *testing.T) {
