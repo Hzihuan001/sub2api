@@ -6,7 +6,7 @@
 - **实现边界**：视频账号创建/编辑入口、平台目录、视频分组定价入口、`/v1/videos*` 异步任务路由、Ark `/api/v3/contents/generations/tasks` 路由、任务账号绑定、完成后一次性计费和成品 3xx 重定向。视频字节不由 VPS 下载、解析或缓存，用户参考素材随任务 JSON 转发。
 - **兼容性**：旧 OpenAI Seedance 账号及旧 Ark 路径继续工作。Video 平台拒绝 messages、responses、chat completions 等文本端点。没有新增数据库迁移。
 - **验证**：完整 Go `go test ./... -count=1` 通过；`go build ./cmd/server` 通过；前端定向账号/分组测试 187/187 通过；`pnpm run typecheck`、`pnpm run build` 和 i18n 4/4 通过。构建只出现既有 Browserslist 与 chunk size 警告。
-- **提交**：当前集成分支包含 `d4c87c1f9` 及其父提交，版本文件更新为 `0.2.29-custom.4`。工作树改动待提交。
+- **提交**：当前集成分支包含 `ba40dca3f`、`24d968370`、`d4c87c1f9` 及其父提交，版本文件为 `0.2.29-custom.4`。工作树 clean，尚未推送。
 - **生产**：尚未构建发布镜像，主站和 L1 仍运行 `0.2.29-custom.3`。COS 继续停用。部署前必须从当时健康的 `.3` 生产状态创建新的时间戳回滚快照，不得复用旧快照或设置 503 闸门。
 - **后续**：完成镜像构建、精确 digest 验收和主站/L1 生产发布后，再把本条状态改为已部署并补充站点健康检查、备份路径和手动回滚命令。
 
