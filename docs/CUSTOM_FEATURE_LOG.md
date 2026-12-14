@@ -780,3 +780,18 @@
 - 日志引用 commit、PR、镜像 digest 和测试结果即可，不引用密码、Token、私钥、真实提示词或完整生产配置。
 - 日志和 PR 不得出现 JWT/TOTP、完整 Authorization/Header、可直接登录的 SSH 命令或数据库内容；测试凭据只放本地秘密配置。
 
+### 2026-12-14 — 0.2.29-custom.4 候选 — 独立视频平台与 Seedance 适配器
+
+- **需求**：为 Seedance 视频生成提供独立账号平台，后续可接入 Wan、MiniMax 等供应商，避免继续把视频账号与 OpenAI 文本账号混用。
+- **Feature ID**：`video-platform`（当前实现以平台/供应商注册表为边界，后续可拆为独立插件包）。
+- **官方基线**：基于 `custom-0.2.29.3`，当前集成提交为 `d4c87c1f9`。
+- **实现边界**：新增 `video` 平台目录和管理端账号入口，凭据增加 `video_provider` / `video_protocol`，Seedance 支持 OpenAI 视频协议与 Ark 协议；视频任务创建、状态、删除、内容重定向、Composite 任务归属和一次性完成计费共用异步任务边界。视频成品只转发上游重定向，不进入 VPS 字节流。分组支持视频能力和定价字段。Wan、MiniMax、native 协议仅登记为预留项并 fail-closed。
+- **用户可见行为**：管理员可在「视频生成」平台创建 Seedance API Key 账号，选择协议并加入视频分组；视频组仍可配置按次或现有视频价格规则。客户端继续使用统一 `/v1/videos` 接口或 Ark 路径。
+- **数据库/迁移**：无新增迁移，平台和供应商字段保存在已有账号凭据 JSON 中。
+- **测试**：完整 Go `go test ./... -count=1` 通过，`go build ./cmd/server` 通过；前端账号/分组定向测试 187/187 通过，`pnpm run typecheck`、`pnpm run build` 和 i18n 检查通过。仅有既有 Browserslist 与 chunk size 警告。
+- **提交/PR**：本地集成分支提交 `3070e6c0d`、`e97504522`、`d9c485f8d`、`d4c87c1f9`，本条版本元数据与测试补充待提交。
+- **发布镜像**：无，尚未部署。
+- **部署站点**：未部署。当前主站和 L1 仍为 `0.2.29-custom.3`，COS 继续停用。
+- **回滚**：部署前必须从健康 `.3` 运行状态创建新的主站/L1 时间戳 checkpoint。普通回滚只重建应用容器并保留数据库、Redis、数据卷、OpenResty 和推理入口，不恢复旧数据库。
+- **备注**：只有上游提供客户端可访问的签名下载地址时，视频字节才可完全绕过 VPS。后续新增供应商只需实现 provider adapter、协议字段解析、模型目录和定价规则。
+
