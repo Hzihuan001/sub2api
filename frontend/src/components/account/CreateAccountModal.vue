@@ -176,6 +176,20 @@
           </button>
           <button
             type="button"
+            @click="form.platform = 'video'"
+            :class="[
+              'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
+              form.platform === 'video'
+                ? 'bg-white text-fuchsia-600 shadow-sm dark:bg-dark-600 dark:text-fuchsia-400'
+                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+            ]"
+            data-testid="platform-button-video"
+          >
+            <Icon name="play" size="sm" />
+            视频生成
+          </button>
+          <button
+            type="button"
             @click="selectTypeSafePlatform()"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
@@ -1692,6 +1706,26 @@
           <p v-if="!cnSupportsNativeResponses(form.platform, currentOpenCodeOrCNMode())" class="input-hint">
             {{ t('admin.accounts.cnProviders.apiProtocol.responsesFallbackDesc') }}
           </p>
+        </div>
+        <div v-if="form.platform === 'video'" class="grid gap-4 border-t border-gray-200 pt-4 dark:border-dark-600 sm:grid-cols-2">
+          <div>
+            <label class="input-label">视频供应商</label>
+            <select v-model="videoProvider" class="input" data-testid="video-provider-select">
+              <option value="seedance">Seedance</option>
+              <option value="wan">Wan</option>
+              <option value="minimax">MiniMax</option>
+            </select>
+            <p class="input-hint">供应商决定视频任务协议和模型目录。</p>
+          </div>
+          <div>
+            <label class="input-label">视频协议</label>
+            <select v-model="videoProtocol" class="input" data-testid="video-protocol-select">
+              <option value="openai">OpenAI 视频</option>
+              <option value="ark">Ark</option>
+              <option value="native">供应商原生</option>
+            </select>
+            <p class="input-hint">按上游文档选择协议，视频内容默认通过下载链接返回。</p>
+          </div>
         </div>
         <OpenCodeGoProtocolRulesEditor
           v-if="routesByModel && apiProtocol === 'adaptive'"
@@ -4510,6 +4544,7 @@ const withUpstreamRequestIdHeader = <T extends Record<string, unknown> | undefin
 const baseUrlHint = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.openai.baseUrlHint')
   if (form.platform === 'gemini') return t('admin.accounts.gemini.baseUrlHint')
+  if (form.platform === 'video') return '填写视频上游根地址，例如 https://direct-api.llmroute.cc。'
   if (form.platform === 'grok') return ''
   return t('admin.accounts.baseUrlHint')
 })
@@ -4517,6 +4552,7 @@ const baseUrlHint = computed(() => {
 const apiKeyHint = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.openai.apiKeyHint')
   if (form.platform === 'gemini') return t('admin.accounts.gemini.apiKeyHint')
+  if (form.platform === 'video') return '视频账号只用于视频任务转发，请使用上游视频 API Key。'
   // Grok 与多协议供应商没有对应的说明文案；通用文案指 Claude Console Key。
   if (form.platform === 'grok' || isMultiProtocolPlatform.value) return ''
   return t('admin.accounts.apiKeyHint')
@@ -4536,6 +4572,8 @@ const apiKeyBaseUrlPlaceholder = computed(() => {
       return 'https://api.x.ai/v1'
     case 'typesafe':
       return 'https://api.typesafe.ai'
+    case 'video':
+      return 'https://direct-api.llmroute.cc'
     default:
       return 'https://api.anthropic.com'
   }
@@ -4560,6 +4598,8 @@ const apiKeyValuePlaceholder = computed(() => {
       return 'sk-...'
     case 'typesafe':
       return 'ts-...'
+    case 'video':
+      return 'sk-...'
     default:
       return isMultiProtocolPlatform.value ? 'sk-...' : 'sk-ant-...'
   }
@@ -5085,6 +5125,8 @@ const antigravityAccountType = ref<'oauth' | 'upstream'>('oauth') // For antigra
 const antigravityProjectId = ref('')
 const upstreamBaseUrl = ref('') // For upstream type: base URL
 const upstreamApiKey = ref('') // For upstream type: API key
+const videoProvider = ref<'seedance' | 'wan' | 'minimax'>('seedance')
+const videoProtocol = ref<'openai' | 'ark' | 'native'>('openai')
 const antigravityModelRestrictionMode = ref<'whitelist' | 'mapping'>('whitelist')
 const antigravityWhitelistModels = ref<string[]>([])
 const antigravityModelMappings = ref<ModelMapping[]>([])
@@ -5482,6 +5524,8 @@ watch(
               ? 'https://api.x.ai/v1'
               : newPlatform === 'typesafe'
                 ? 'https://api.typesafe.ai'
+              : newPlatform === 'video'
+                ? 'https://direct-api.llmroute.cc'
               : 'https://api.anthropic.com'
     }
     // Clear model-related settings
@@ -5519,6 +5563,15 @@ watch(
     if (newPlatform === 'grok') {
       accountCategory.value = 'oauth-based'
       addMethod.value = 'oauth'
+      modelRestrictionMode.value = 'mapping'
+      form.concurrency = 1
+      form.load_factor = null
+    }
+    if (newPlatform === 'video') {
+      accountCategory.value = 'apikey'
+      form.type = 'apikey'
+      videoProvider.value = 'seedance'
+      videoProtocol.value = 'openai'
       modelRestrictionMode.value = 'mapping'
       form.concurrency = 1
       form.load_factor = null
@@ -5980,6 +6033,8 @@ const resetForm = () => {
   adaptiveBaseUrls.value = { chat_completions: '', anthropic: '', responses: '' }
   apiKeyBaseUrl.value = 'https://api.anthropic.com'
   apiKeyValue.value = ''
+  videoProvider.value = 'seedance'
+  videoProtocol.value = 'openai'
   upstreamRequestIdHeader.value = ''
   upstreamBillingAutoProbeEnabled.value = true
   upstreamGroupSyncEnabled.value = false
@@ -6488,12 +6543,18 @@ const handleSubmit = async () => {
           ? 'https://api.x.ai/v1'
           : form.platform === 'typesafe'
             ? 'https://api.typesafe.ai'
+          : form.platform === 'video'
+            ? 'https://direct-api.llmroute.cc'
           : 'https://api.anthropic.com'
 
   // Build credentials with optional model mapping
   const credentials: Record<string, unknown> = {
     base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
+  }
+  if (form.platform === 'video') {
+    credentials.video_provider = videoProvider.value
+    credentials.video_protocol = videoProtocol.value
   }
   if (form.platform === 'gemini' && isOfficialGeminiBaseUrl(apiKeyBaseUrl.value)) {
     credentials.tier_id = geminiTierAIStudio.value

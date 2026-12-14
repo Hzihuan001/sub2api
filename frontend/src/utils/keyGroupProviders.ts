@@ -21,7 +21,8 @@ const PROVIDER_BY_PLATFORM: Record<GroupPlatform, KeyGroupProvider> = {
   typesafe: 'other',
   command_code: 'other',
   cline: 'other',
-  ollama_cloud: 'other'
+  ollama_cloud: 'other',
+  video: 'other'
 }
 
 export function getKeyGroupProvider(platform: GroupPlatform): KeyGroupProvider {
@@ -33,5 +34,5 @@ export const KEY_GROUP_PROVIDER_ICONS: Record<KeyGroupProvider, GroupPlatform[]>
   anthropic: ['anthropic'],
   openai: ['openai'],
   domestic: ['deepseek', 'kimi'],
-  other: ['gemini', 'grok']
+  other: ['gemini', 'grok', 'video']
 }

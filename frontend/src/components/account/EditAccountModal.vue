@@ -66,6 +66,8 @@
                       ? 'https://your-relay.example.com'
                     : account.platform === 'grok'
                       ? 'https://api.x.ai/v1'
+                    : account.platform === 'video'
+                      ? 'https://direct-api.llmroute.cc'
                       : 'https://api.anthropic.com'
             "
           />
@@ -98,6 +100,26 @@
           <p v-if="!cnSupportsNativeResponses(account.platform, currentOpenCodeOrCNMode())" class="input-hint">
             {{ t('admin.accounts.cnProviders.apiProtocol.responsesFallbackDesc') }}
           </p>
+        </div>
+        <div v-if="account.platform === 'video'" class="grid gap-4 border-t border-gray-200 pt-4 dark:border-dark-600 sm:grid-cols-2">
+          <div>
+            <label class="input-label">视频供应商</label>
+            <select v-model="videoProvider" class="input" data-testid="edit-video-provider-select">
+              <option value="seedance">Seedance</option>
+              <option value="wan">Wan</option>
+              <option value="minimax">MiniMax</option>
+            </select>
+            <p class="input-hint">供应商决定视频任务协议和模型目录。</p>
+          </div>
+          <div>
+            <label class="input-label">视频协议</label>
+            <select v-model="videoProtocol" class="input" data-testid="edit-video-protocol-select">
+              <option value="openai">OpenAI 视频</option>
+              <option value="ark">Ark</option>
+              <option value="native">供应商原生</option>
+            </select>
+            <p class="input-hint">按上游文档选择协议，视频内容默认通过下载链接返回。</p>
+          </div>
         </div>
         <!-- OpenCode Zen vs GO -->
         <div v-if="isCNApiKeyAccount && account.platform === 'opencode_go'">
@@ -3945,6 +3967,7 @@ const baseUrlHint = computed(() => {
   if (props.account.platform === 'gemini') return t('admin.accounts.gemini.baseUrlHint')
   // Kiro 编辑表单仅对中转账号显示 base_url 字段(直连账号隐藏),故用中转提示文案。
   if (props.account.platform === 'kiro') return t('admin.accounts.kiro.relayBaseUrlHint')
+  if (props.account.platform === 'video') return '填写视频上游根地址，例如 https://direct-api.llmroute.cc。'
   if (props.account.platform === 'grok') return ''
   return t('admin.accounts.baseUrlHint')
 })
@@ -3984,6 +4007,8 @@ const submitting = ref(false)
 const editBaseUrl = ref('https://api.anthropic.com')
 const editApiKey = ref('')
 const editKiroAPIRegion = ref('us-east-1')
+const videoProvider = ref<'seedance' | 'wan' | 'minimax'>('seedance')
+const videoProtocol = ref<'openai' | 'ark' | 'native'>('openai')
 
 // ── 国产供应商（Kimi / Zhipu / DeepSeek）account_mode / api_protocol 编辑 ──
 // account_mode 决定额度/余额监控路径，api_protocol 决定转发端点与格式；
@@ -4883,6 +4908,7 @@ const defaultBaseUrl = computed(() => {
   if (props.account?.platform === 'kiro') return ''
   if (props.account?.platform === 'grok') return 'https://api.x.ai/v1'
   if (props.account?.platform === 'typesafe') return 'https://api.typesafe.ai'
+  if (props.account?.platform === 'video') return 'https://direct-api.llmroute.cc'
   // CN 供应商：按当前模式/协议回落到官方预设（清空输入框提交时使用），
   // 不能落到 anthropic 默认值（会被当 CC base 拼出错误端点）。
   if (props.account && isMultiProtocolApiKeyPlatform(props.account.platform)) {
@@ -5292,6 +5318,12 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   // Initialize API Key fields for apikey type
   if (newAccount.type === 'apikey' && newAccount.credentials) {
     const credentials = newAccount.credentials as Record<string, unknown>
+    if (newAccount.platform === 'video') {
+      const provider = credentials.video_provider
+      const protocol = credentials.video_protocol
+      videoProvider.value = provider === 'wan' || provider === 'minimax' ? provider : 'seedance'
+      videoProtocol.value = protocol === 'ark' || protocol === 'native' ? protocol : 'openai'
+    }
     // 国产供应商：读取 account_mode 与 api_protocol 作为可编辑初始值
     // （编辑弹窗允许修正两者，用于修复早期存错默认值的账号）。
     if (isMultiProtocolApiKeyPlatform(newAccount.platform)) {
@@ -6227,6 +6259,10 @@ const handleSubmit = async () => {
         newCredentials.base_url = newBaseUrl
       } else {
         delete newCredentials.base_url
+      }
+      if (props.account.platform === 'video') {
+        newCredentials.video_provider = videoProvider.value
+        newCredentials.video_protocol = videoProtocol.value
       }
 
       // 国产供应商：模式与协议写入凭据（决定额度/余额探测与转发端点/格式）。
