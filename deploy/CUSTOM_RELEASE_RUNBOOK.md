@@ -20,18 +20,21 @@ For current VPS disk usage and separate accounting for backups, Docker and live 
 
 ## Current production versions (2026-12-14)
 
-Main and L1 run `0.2.29-custom.3` at `ghcr.io/hzihuan001/sub2api@sha256:1872fd0f8ab5a3cfd00d352be932eb8332b83a15b9b8ae6af35a760f84e1eafc` from commit `66e9ef7be`, tag `custom-0.2.29.3`. The image was built on the validated production Docker host because GitHub Actions is disabled for this repository, then pushed to GHCR and verified by immutable digest. Main was updated first at `2026-12-14T04:28:15Z`, followed by L1 at `2026-12-14T04:30:26Z`. Both application containers are healthy with zero restarts. PostgreSQL and Redis were not recreated, COS remains stopped, and inference ingress stayed enabled throughout. See the [release record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM3_20261214.md).
+Main and L1 now run `0.2.29-custom.4` from commit `049d3303639a020203653b0356b284fd9aecc3e8` using the immutable image `ghcr.io/hzihuan001/sub2api@sha256:926174f9302c5123713c5dba03acb7f3feb9626a7860815871ea8baaf071f71e` and runtime tag `custom-0.2.29.4`. The image was built on the validated production Docker host because GitHub Actions is disabled for this repository, pushed to GHCR, pulled back by digest and verified. Main was recreated at `2026-12-14T10:35:41Z`, followed by L1 at `2026-12-14T10:37:57Z`. Both application containers are healthy with zero restarts. PostgreSQL, Redis, volumes, networks and OpenResty were not recreated. COS remains stopped and inference ingress stayed enabled throughout.
 
-The release combines the `0.2.29` integration, channel scheduled-test repair and Seedance video API. It also restores composite-pool Chat Completions delegation for OpenAI-compatible accounts. Seedance video bytes remain upstream, with task JSON and content redirects relayed through the gateway. Completed tasks are charged once after a successful completion observation.
+The release adds the independent video platform and Seedance adapters while preserving legacy OpenAI Seedance accounts. It supports video groups, model mappings and per-request pricing, binds asynchronous tasks to the creating account, charges once after successful completion and returns upstream content redirects without downloading video bytes to the VPS. Wan and MiniMax are reserved extension points and remain outside the schedulable pool until adapters are implemented.
 
-The verified application-only rollback baseline is `/opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z`. Use the following commands only after checking the release evidence. They recreate the application container and retain live PostgreSQL, Redis, volumes and routes.
+The rollout checks passed for both public sites. `https://ai.moshu.cloud/health`, `/`, and `/api-docs` returned HTTP 200. `https://api.tokenpulse.top/health`, `/`, and `/api-docs` returned HTTP 200. Both `/health` responses were `{"status":"ok"}`. The exact image digest, container health and restart count matched on main and L1.
+
+The new application-only rollback checkpoint is `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z`. Its SHA-256 manifest, readable main/L1 PostgreSQL dumps and restore lists, Compose files, environment files, data archives, OpenResty archive and site-specific scripts were verified. Use these commands after checking the release evidence. They recreate only the application container and retain live PostgreSQL, Redis, volumes, business data and routes.
 
 ```bash
-bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh main --verify-only
-bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh l1 --verify-only
-bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh main
-bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh l1
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/verify-only.sh
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/rollback-main.sh
+bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/rollback-l1.sh
 ```
+
+Run `rollback-main.sh` first and verify `https://ai.moshu.cloud/health` before running the L1 rollback. Do not restore an old database dump for an ordinary application rollback. COS remains stopped.
 
 The former L1 alias `api.moshu.cloud` is no longer served. The primary L1 domain and the application origin are healthy.
 
