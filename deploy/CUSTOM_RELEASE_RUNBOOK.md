@@ -18,7 +18,24 @@ The current main/L1 checkpoint and commands are in the [2026-12-13 release and i
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
-## Current production versions (2026-12-10)
+## Current production versions (2026-12-14)
+
+Main and L1 run `0.2.29-custom.3` at `ghcr.io/hzihuan001/sub2api@sha256:1872fd0f8ab5a3cfd00d352be932eb8332b83a15b9b8ae6af35a760f84e1eafc` from commit `66e9ef7be`, tag `custom-0.2.29.3`. The image was built on the validated production Docker host because GitHub Actions is disabled for this repository, then pushed to GHCR and verified by immutable digest. Main was updated first at `2026-12-14T04:28:15Z`, followed by L1 at `2026-12-14T04:30:26Z`. Both application containers are healthy with zero restarts. PostgreSQL and Redis were not recreated, COS remains stopped, and inference ingress stayed enabled throughout. See the [release record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM3_20261214.md).
+
+The release combines the `0.2.29` integration, channel scheduled-test repair and Seedance video API. It also restores composite-pool Chat Completions delegation for OpenAI-compatible accounts. Seedance video bytes remain upstream, with task JSON and content redirects relayed through the gateway. Completed tasks are charged once after a successful completion observation.
+
+The verified application-only rollback baseline is `/opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z`. Use the following commands only after checking the release evidence. They recreate the application container and retain live PostgreSQL, Redis, volumes and routes.
+
+```bash
+bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh main --verify-only
+bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh l1 --verify-only
+bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh main
+bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh l1
+```
+
+The alternate L1 domain `api.moshu.cloud` continues to have the previously observed public TLS handshake failure. The primary L1 domain and the application origin are healthy.
+
+## Previous production versions (2026-12-10)
 
 Main and L1 run `0.2.28-custom.2` at `ghcr.io/hzihuan001/sub2api@sha256:80d322c468df36ceccfeacc9697576e587cc83337e703dea3bb4e9a7a1e0f4a9` from commit `4496ba2f931d9e34d0014dc7997a673548aeebc8`, tag `custom-0.2.28.2`. Both sites passed local and public health/page checks, anonymous API permission checks and migration ledger verification. The pre-release backup is `/opt/sub2api-backups/v0.2.28-custom.2-20261210T081852Z`. Post-release usage records showed 162 inference requests on main and 76 on L1 at the time of verification. No production image-generation request was issued for this API Key UI change. COS remains stopped. The L1 alternate domain still fails the public TLS handshake. [Release record](../docs/CUSTOM_RELEASE_0_2_28_CUSTOM2_20261210.md)
 

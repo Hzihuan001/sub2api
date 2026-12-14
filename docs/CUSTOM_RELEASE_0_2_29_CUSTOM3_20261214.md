@@ -4,8 +4,8 @@
 
 - Source version: `0.2.29-custom.3`
 - Runtime tag: `custom-0.2.29.3`
-- Release commit: recorded after the final pre-release checks
-- Published image digest: recorded after the GitHub Actions publish job completes
+- Release commit: `66e9ef7be`
+- Published image digest: `sha256:1872fd0f8ab5a3cfd00d352be932eb8332b83a15b9b8ae6af35a760f84e1eafc`
 - Active targets: main (`ai.moshu.cloud`) and L1 (`api.tokenpulse.top` / `api.moshu.cloud`)
 - COS remains stopped and is excluded from this release
 
@@ -51,6 +51,27 @@ bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rol
 
 The rollout sequence is main first, then L1 after main health checks pass. PostgreSQL, Redis, data volumes, OpenResty, COS and inference ingress remain untouched.
 
-## Post-publish evidence
+## Publish and production evidence
 
-The immutable GHCR digest, workflow run, production rollout timestamps, health/page checks and final migration-ledger comparison are appended here after the tag publish and sequential deployment complete.
+GitHub Actions is disabled for this repository, so the tag did not create an Actions run. The release image was built on the validated production Docker host from the tagged source archive, pushed to GHCR and verified by immutable digest. The image reports `Sub2API 0.2.29-custom.3` with commit `66e9ef7be`.
+
+The application-only rollout completed sequentially without pausing inference ingress.
+
+| Site | Application container start (UTC) | Image | Health | Restarts |
+| --- | --- | --- | --- | --- |
+| Main | `2026-12-14T04:28:15Z` | `sha256:1872fd0f...e1eafc` | healthy | 0 |
+| L1 | `2026-12-14T04:30:26Z` | `sha256:1872fd0f...e1eafc` | healthy | 0 |
+
+PostgreSQL and Redis were not recreated. Their start times remained `2026-12-08T18:07:48Z` and both remained healthy with zero restarts. COS remained stopped. The migration snapshots in the rollback checkpoint were retained, and no database rollback or destructive data operation was performed.
+
+Public checks passed for the main site and L1 primary domain.
+
+- `https://ai.moshu.cloud/health` returned 200.
+- `https://ai.moshu.cloud/` and `/api-docs` returned 200.
+- `https://ai.moshu.cloud/v1/models` returned 401 without credentials.
+- `https://api.tokenpulse.top/health` returned 200.
+- `https://api.tokenpulse.top/` and `/api-docs` returned 200.
+- `https://api.tokenpulse.top/v1/models` returned 401 without credentials.
+- The alternate `api.moshu.cloud` domain still fails its public TLS handshake, as recorded before this release. No application or OpenResty change was made to that domain.
+
+No paid model request was issued during deployment acceptance. Seedance live billing and upstream generation remain covered by the service/route tests and should be exercised separately with an approved test account.
