@@ -3280,6 +3280,8 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 		Type         string            `json:"type" binding:"required"`
 		BaseURL      string            `json:"base_url"`
 		APIKey       string            `json:"api_key" binding:"required"`
+		VideoProvider string            `json:"video_provider"`
+		VideoProtocol string            `json:"video_protocol"`
 		ModelMapping map[string]string `json:"model_mapping"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -3297,6 +3299,8 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 		Credentials: map[string]any{
 			"api_key":       req.APIKey,
 			"base_url":      req.BaseURL,
+			"video_provider": req.VideoProvider,
+			"video_protocol": req.VideoProtocol,
 			"model_mapping": modelMapping,
 		},
 	}
