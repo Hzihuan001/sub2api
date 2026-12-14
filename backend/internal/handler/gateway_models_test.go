@@ -668,6 +668,68 @@ func TestGatewayModels_GeminiGroupFallsBackToGeminiModels(t *testing.T) {
 	require.NotContains(t, modelIDsForTest(got.Data), "claude-sonnet-4-6")
 }
 
+func TestGatewayModels_VideoGroupFallsBackToVideoModels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	groupID := int64(220)
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{
+			groupID: {
+				{ID: 1, Platform: service.PlatformVideo, Type: service.AccountTypeAPIKey},
+			},
+		},
+	})
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
+		Group: &service.Group{ID: groupID, Platform: service.PlatformVideo},
+	})
+
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Equal(t, service.DefaultVideoModelIDs(), modelIDsForTest(got.Data))
+	require.NotContains(t, modelIDsForTest(got.Data), "claude-opus-4-6")
+}
+
+func TestGatewayModels_VideoGroupListsMappedUpstreamModels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	groupID := int64(221)
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{
+			groupID: {
+				{ID: 1, Platform: service.PlatformVideo, Type: service.AccountTypeAPIKey, Credentials: map[string]any{
+					"model_mapping": map[string]any{
+						"seedance-2.0-720p": "seedance-2.0-720p",
+						"seedance-2.5-720p": "seedance-2.5-720p",
+						"wan-3.0-1080p":      "wan-3.0-1080p",
+					},
+				}},
+			},
+		},
+	})
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
+		Group: &service.Group{ID: groupID, Platform: service.PlatformVideo},
+	})
+
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Equal(t, []string{"seedance-2.0-720p", "seedance-2.5-720p", "wan-3.0-1080p"}, modelIDsForTest(got.Data))
+	require.NotContains(t, modelIDsForTest(got.Data), "claude-opus-4-6")
+}
+
 func TestGatewayModels_Grok45AdvertisesReasoningEffortForGrokBuild(t *testing.T) {
 	assertGrokGatewayReasoningEfforts(t, 4409, "grok-4.5", []gatewayReasoningEffortOptionForTest{
 		{Value: "low", Label: "Low"},

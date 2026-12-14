@@ -36,6 +36,14 @@ var videoProviderDefinitions = map[string]VideoProviderDefinition{
 	},
 }
 
+// DefaultVideoModelIDs returns conservative public aliases for a video group
+// that has no account-specific model mapping yet. Once an upstream /v1/models
+// catalog is synced, the account mappings are the source of truth and these
+// aliases are no longer used for listing.
+func DefaultVideoModelIDs() []string {
+	return []string{"seedance-video", "seedance-2.0-720p", "seedance-2.5-720p"}
+}
+
 // LookupVideoProvider returns a copy of the registered provider definition.
 func LookupVideoProvider(provider string) (VideoProviderDefinition, bool) {
 	provider = strings.ToLower(strings.TrimSpace(provider))

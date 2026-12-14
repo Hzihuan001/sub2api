@@ -393,9 +393,7 @@ func defaultModelsListCandidateIDs(platform string) []string {
 	case PlatformGrok:
 		return xai.DefaultModelIDs()
 	case PlatformVideo:
-		// Keep the public aliases small and provider-neutral. Actual upstream
-		// model IDs remain configurable through account model_mapping.
-		return []string{"seedance-video", "seedance-2.0-720p", "seedance-2.5-720p"}
+		return DefaultVideoModelIDs()
 	case PlatformOpenCodeGo:
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformTypeSafe:
