@@ -175,6 +175,8 @@ const props = withDefaults(defineProps<{
     type: string
     base_url?: string
     api_key: string
+    video_provider?: string
+    video_protocol?: string
   }
 }>(), {
   showSyncActions: true,

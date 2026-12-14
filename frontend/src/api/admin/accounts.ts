@@ -647,6 +647,8 @@ export interface SyncUpstreamPreviewParams {
   type: string
   base_url?: string
   api_key: string
+  video_provider?: string
+  video_protocol?: string
   model_mapping?: Record<string, string>
 }
 

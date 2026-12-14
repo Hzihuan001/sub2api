@@ -4976,6 +4976,9 @@ const syncPreviewCredentials = computed(() => {
     type: form.type,
     base_url: previewBaseUrl.value || undefined,
     api_key: apiKeyValue.value,
+    ...(form.platform === 'video'
+      ? { video_provider: videoProvider.value, video_protocol: videoProtocol.value }
+      : {}),
     ...(modelMapping ? { model_mapping: modelMapping } : {})
   }
 })

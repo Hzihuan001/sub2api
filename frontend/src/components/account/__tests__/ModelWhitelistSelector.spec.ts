@@ -114,7 +114,7 @@ describe('ModelWhitelistSelector', () => {
     resetPlatformCatalog()
   })
 
-  it.each(['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'])(
+  it.each(['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'video', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'])(
     'supports upstream sync for %s saved accounts and creation previews',
     (platform) => {
       const wrappers = [
@@ -127,6 +127,16 @@ describe('ModelWhitelistSelector', () => {
       }
     }
   )
+
+  it('offers the live sync button and video catalog IDs for the independent video platform', async () => {
+    const wrapper = mountSelector({ platform: 'video', accountId: 46 })
+    expect(syncButton(wrapper).exists()).toBe(true)
+
+    await wrapper.get('div.cursor-pointer').trigger('click')
+    expect(findModelRow(wrapper, 'seedance-2.0-720p').exists()).toBe(true)
+    expect(findModelRow(wrapper, 'wan-3.0-1080p').exists()).toBe(true)
+    wrapper.unmount()
+  })
 
   it.each(['typesafe', 'unregistered'])(
     'hides upstream sync for unsupported %s saved accounts and creation previews',

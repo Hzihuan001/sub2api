@@ -251,6 +251,19 @@ const xaiModels = [
   'grok-imagine-video-1.5'
 ]
 
+// Independent video-platform models commonly exposed by OpenAI-compatible
+// upstream catalogs. Live sync remains authoritative when the account's
+// provider publishes /v1/models, but keeping these IDs here makes the video
+// account whitelist useful before the first sync and for offline editing.
+const videoModels = [
+  'seedance-2.0-720p',
+  'seedance-2.5-720p',
+  'grok-imagine-video-1.5-preview',
+  'wan-3.0-1080p',
+  'MiniMax-H3',
+  'omni'
+]
+
 // Cohere
 const cohereModels = [
   'command-a-03-2025',
@@ -603,6 +616,7 @@ export function getModelsByPlatform(platform: string): string[] {
     case 'meta': return metaModels
     case 'xai':
     case 'grok': return xaiModels
+    case 'video': return videoModels
     case 'cohere': return cohereModels
     case 'yi': return yiModels
     case 'moonshot':
