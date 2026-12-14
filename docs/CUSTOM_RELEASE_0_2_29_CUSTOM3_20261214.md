@@ -6,7 +6,7 @@
 - Runtime tag: `custom-0.2.29.3`
 - Release commit: `66e9ef7be`
 - Published image digest: `sha256:1872fd0f8ab5a3cfd00d352be932eb8332b83a15b9b8ae6af35a760f84e1eafc`
-- Active targets: main (`ai.moshu.cloud`) and L1 (`api.tokenpulse.top` / `api.moshu.cloud`)
+- Active targets: main (`ai.moshu.cloud`) and L1 (`api.tokenpulse.top`)
 - COS remains stopped and is excluded from this release
 
 ## Scope
@@ -72,6 +72,6 @@ Public checks passed for the main site and L1 primary domain.
 - `https://api.tokenpulse.top/health` returned 200.
 - `https://api.tokenpulse.top/` and `/api-docs` returned 200.
 - `https://api.tokenpulse.top/v1/models` returned 401 without credentials.
-- The alternate `api.moshu.cloud` domain still fails its public TLS handshake, as recorded before this release. No application or OpenResty change was made to that domain.
+- The former `api.moshu.cloud` alias was removed from the L1 OpenResty `server_name` after deployment. Its public DNS is NXDOMAIN. The primary L1 domain remains healthy.
 
 No paid model request was issued during deployment acceptance. Seedance live billing and upstream generation remain covered by the service/route tests and should be exercised separately with an approved test account.

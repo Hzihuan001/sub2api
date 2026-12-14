@@ -2,7 +2,7 @@
 
 ## Production targets (2026-11-20)
 
-The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.tokenpulse.top` / `api.moshu.cloud`). **COS** (`cos.tokenpulse.top`) is paused until the owner explicitly requests its return. Skip COS in release preflight, rollout, migrations, rollback and post-release acceptance. Leave its Compose image pinned and its containers stopped; preserve its persistent data and configuration. Publishing the shared artifact to GHCR is independent of deploying it to a site. Earlier three-site release records describe past deployments and do not add COS to the current target list.
+The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.tokenpulse.top`). The former L1 alias `api.moshu.cloud` was removed from the OpenResty `server_name` on 2026-12-14 and has no public DNS record. **COS** (`cos.tokenpulse.top`) is paused until the owner explicitly requests its return. Skip COS in release preflight, rollout, migrations, rollback and post-release acceptance. Leave its Compose image pinned and its containers stopped; preserve its persistent data and configuration. Publishing the shared artifact to GHCR is independent of deploying it to a site. Earlier three-site release records describe past deployments and do not add COS to the current target list.
 
 ## Production inference availability rule (2026-12-13)
 
@@ -33,7 +33,7 @@ bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rol
 bash /opt/sub2api-backups/rollback-baseline-0.2.28-custom.2-20261214T033202Z/rollback-site.sh l1
 ```
 
-The alternate L1 domain `api.moshu.cloud` continues to have the previously observed public TLS handshake failure. The primary L1 domain and the application origin are healthy.
+The former L1 alias `api.moshu.cloud` is no longer served. The primary L1 domain and the application origin are healthy.
 
 ## Previous production versions (2026-12-10)
 

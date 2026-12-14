@@ -1,5 +1,11 @@
 # 定制项目状态与官方升级说明
 
+### 2026-12-14 — L1 备用域名已取消
+
+- 已取消 L1 备用域名 `api.moshu.cloud`。该域名当前无公网 DNS 记录，生产机唯一残留的 OpenResty 别名已从 `/opt/1panel/www/conf.d/api.tokenpulse.top.conf` 删除。
+- 变更前配置已备份到 `/opt/sub2api-backups/domain-removal-api-moshu-20261214T055947Z/api.tokenpulse.top.conf.before`，SHA-256 校验通过。OpenResty 配置测试和 reload 通过，没有重启主站、L1、PostgreSQL 或 Redis。
+- `https://api.tokenpulse.top/health`、首页和 API 文档页仍返回 200。后续生产发布只使用 `api.tokenpulse.top`，历史发布记录中的旧备用域名仅作历史事实保留。
+
 ### 2026-12-13 — 生产事故：临时推理闸门导致 503
 
 - v0.2.29-custom.2 部署准备期间，我启用了临时 OpenResty 推理入口闸门。用户报告所有账号连接测试收到 503，业务受到影响并造成损失。应用容器并未更新，生产版本仍为 `0.2.28-custom.2`。
