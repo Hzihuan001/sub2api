@@ -8,7 +8,7 @@ OpenAI API Key 账号可以直接转发以下端点：
 
 - `POST /v1/videos` 和兼容别名 `POST /v1/videos/generations` 创建任务。
 - `GET /v1/videos/{id}` 或 `GET /v1/videos/generations/{id}` 查询状态，支持上游返回的 `id` 或 `task_id`。
-- `GET /v1/videos/{id}/content` 或 `GET /v1/videos/generations/{id}/content` 获取成品跳转。候选版本 `0.2.29-custom.6` 将上游指向 `https://vod.llmroute.cc/` 的 301、302、303、307、308 统一返回为指向 `https://vod.moshu.cloud/` 的空体 307。缺失或无效的跳转、直接返回的视频正文均无法作为成品交付。
+- `GET /v1/videos/{id}/content` 或 `GET /v1/videos/generations/{id}/content` 获取成品跳转。自 `0.2.29-custom.6` 起，网关 将上游指向 `https://vod.llmroute.cc/` 的 301、302、303、307、308 统一返回为指向 `https://vod.moshu.cloud/` 的空体 307。缺失或无效的跳转、直接返回的视频正文均无法作为成品交付。
 
 请求体会原样转发，仅按账号的模型映射改写 `model`。支持 `prompt`、`duration`/`seconds`、`resolution`、`ratio`/`aspect_ratio`、`size`、`images`、`start_frame`、`end_frame`、`reference_videos` 和 `reference_audios` 等字段。视频和音频参考素材不会被当作图片审计素材。
 

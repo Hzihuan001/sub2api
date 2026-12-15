@@ -8,19 +8,47 @@ The active production targets are **main** (`ai.moshu.cloud`) and **L1** (`api.t
 
 Keep production inference ingress enabled throughout releases and rollbacks. Never add an OpenResty/Nginx 503 rule, maintenance response, ingress fence, route pause or equivalent traffic block to drain or deploy. Do not make zero active requests a prerequisite for changing the application. Preserve public and internal inference routes while updating only the application service. The incident and recovery evidence are in the [2026-12-13 v0.2.29-custom.2 release record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md).
 
-## Per-change manual rollback checkpoint (required)
+## Standing production rollback baseline (2026-12-15)
 
-Before changing any production service or configuration, create a new private, timestamped checkpoint from the currently healthy production state. Include each target's exact running immutable image digest, the Compose/1Panel deployment definition, application configuration and data archive, environment file, mount/runtime metadata, migration ledger, readable database dump, OpenResty configuration archive, checksums and a site-specific manual rollback script. Keep the current image locally available and verify its digest. Verify checksums, archive readability, database dump readability, saved Compose image/service and rollback command syntax before proceeding. Do not rely on an older release's checkpoint as the current baseline.
+Reuse the [verified `0.2.29-custom.5` checkpoint](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM6_20261215.md) for main and L1 across releases. Create or replace a checkpoint only when the owner explicitly requests it. Protect the entire private directory, its archives, checksums and scripts from cleanup or rotation. Keep the exact image available locally and in GHCR, excluding it from pruning even when no container uses it.
 
-### Owner confirmation gate
+- Directory `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.5-20261215T130909Z`
+- Application image `ghcr.io/hzihuan001/sub2api@sha256:f5aa8346c05fc3766062690f1cfd67373f0900efd12bb624444a6d0cdc748d94`
 
-After the checkpoint and rollback commands have been verified, stop before any production mutation. Send the owner the checkpoint path, current and target immutable image digests, the exact main and L1 rollback commands, the planned deployment order and the validation plan. Begin production deployment only after the owner explicitly confirms this specific rollout. Preparing or publishing an image does not count as deployment approval. If the owner has not confirmed, leave the running production containers unchanged.
+### Verification and owner confirmation for every rollout
 
-Send the owner the checkpoint path, current version/digest and exact command for each site before rollout. The rollback command must target only the application container and retain live PostgreSQL, Redis, application data, environment, volumes and routes. A normal application rollback recreates the container and may take a short time to pass health checks. Database dumps are for disaster recovery and are not part of ordinary app rollback. Review every migration for compatibility with the previous application version before rollout; never restore an old database over newer business data as an application rollback.
+Before each rollout, complete the read-only checks below, including this command on the VPS.
 
-The [2026-12-15 video delivery candidate record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM6_20261215.md) contains the verified main and L1 checkpoint for restoring `0.2.29-custom.5`. Recheck the baseline and image before deployment. Earlier snapshots below refer to their own historical versions.
+```bash
+B=/opt/sub2api-backups/rollback-baseline-0.2.29-custom.5-20261215T130909Z
+bash "$B/rollback/verify-only.sh"
+```
+
+Send the owner the baseline path, verification command, both manual rollback commands, the running, candidate and rollback image digests, rollout order and validation plan. Wait for the owner's explicit confirmation for this specific rollout before making production changes. Image publication and past approvals grant no deployment permission. Keep traffic open and COS stopped.
+
+### Manual application recovery
+
+Run only the command for the affected site after verification. When both sites need recovery, restore main first and check its public health before restoring L1. Use the same shell where `B` was set above.
+
+Main
+
+```bash
+bash "$B/rollback/rollback-main.sh" && curl -fsS https://ai.moshu.cloud/health
+```
+
+L1
+
+```bash
+bash "$B/rollback/rollback-l1.sh" && curl -fsS https://api.tokenpulse.top/health
+```
+
+Each script recreates only the application container. Allow time for startup and verify the running digest and health. Keep live PostgreSQL, Redis, environment, volumes, business data, OpenResty and routes intact. Reserve database dumps for disaster recovery. All release-specific rollback commands below are historical, including those that restore `0.2.29-custom.3`.
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
+
+## Current production versions (2026-12-15, custom.6)
+
+Main and L1 run `0.2.29-custom.6` from `89dd8a9c521896bd285dae380cc4179dd793ca7a` at `ghcr.io/hzihuan001/sub2api@sha256:a0126815bfb998a993cd1b194d803d4207f2cc497d9ba37f67a9c1b8e9448d07`. Both sites passed public and origin checks. The [release report](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM6_20261215.md) records the brief HTTP 502 responses during container replacement, the remaining video playback checks and the standing recovery commands. Single-instance replacement can interrupt requests even with all routes open. Review overlapping application instances and graceful handoff before future deployment changes.
 
 ## Previous production versions (2026-12-14)
 
@@ -30,7 +58,7 @@ The release adds the independent video platform and Seedance adapters while pres
 
 The rollout checks passed for both public sites. `https://ai.moshu.cloud/health`, `/`, and `/api-docs` returned HTTP 200. `https://api.tokenpulse.top/health`, `/`, and `/api-docs` returned HTTP 200. Both `/health` responses were `{"status":"ok"}`. The exact image digest, container health and restart count matched on main and L1.
 
-The new application-only rollback checkpoint is `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z`. Its SHA-256 manifest, readable main/L1 PostgreSQL dumps and restore lists, Compose files, environment files, data archives, OpenResty archive and site-specific scripts were verified. Use these commands after checking the release evidence. They recreate only the application container and retain live PostgreSQL, Redis, volumes, business data and routes.
+The application-only rollback checkpoint for that rollout was `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z`. Its SHA-256 manifest, readable main/L1 PostgreSQL dumps and restore lists, Compose files, environment files, data archives, OpenResty archive and site-specific scripts were verified. These historical commands restore `0.2.29-custom.3`. They recreate only the application container and retain live PostgreSQL, Redis, volumes, business data and routes.
 
 ```bash
 bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/verify-only.sh
@@ -42,7 +70,7 @@ Run `rollback-main.sh` first and verify `https://ai.moshu.cloud/health` before r
 
 The former L1 alias `api.moshu.cloud` is no longer served. The primary L1 domain and the application origin are healthy.
 
-## Current production versions (2026-12-15)
+## Previous production versions (2026-12-15, custom.5)
 
 Main and L1 now run `0.2.29-custom.5` from commit `c2791a94967bc252b811dad37e289d3b493bd0e3` using the immutable image `ghcr.io/hzihuan001/sub2api@sha256:f5aa8346c05fc3766062690f1cfd67373f0900efd12bb624444a6d0cdc748d94` and runtime tag `custom-0.2.29.5`. The video platform now synchronizes OpenAI-compatible upstream model catalogs through `/v1/models` and serves video-group model lists with the OpenAI schema. Native Ark protocols remain outside this synchronization path until provider-specific adapters are implemented.
 
@@ -227,7 +255,7 @@ The immutable source tag `custom-0.2.16.15` was pushed before final review expos
 
 See [`custom.16 candidate/release record`](../docs/CUSTOM_RELEASE_0_2_16_CUSTOM16_20261023.md) for historical evidence and rollback details.
 
-## Current production: custom.14 deployed to all three sites (2026-10-23)
+## Historical production: custom.14 deployed to all three sites (2026-10-23)
 
 This section overrides the historical `.13`/`.12` coordinates and rollback examples below. **The exact `.14` published image passed local pull-back acceptance and the main → L1 → COS production rollout. All three sites now run the version/commit/digest below.** No newer official release was merged in this round; the official base remains `v0.2.16`.
 
@@ -263,8 +291,9 @@ The subsequent read-only comparison confirmed three distinct site namespaces. Ac
 ### Checklist for the next release
 
 1. Pull the exact published digest locally; verify version/commit, health, PostgreSQL utilities and bounded shared-Key-editor/protocol checks. Do not substitute earlier candidate results for the actual artifact.
-2. Inspect each live deployment's Compose path/service, old image, migration ledger, site namespace and configuration. Take private, readable PostgreSQL/configuration/persistent-data/proxy backups before mutation; record checksums and verify archive/dump readability without exposing credentials.
-3. Deploy sequentially to the active production targets listed at the top, only after the previous site's checks pass. Drain using read-only account/user/Key/live/WebSocket slots, waiting counters, batch jobs and image tasks. A timeout does not authorize forced cancellation. Update only the application service; preserve PostgreSQL, Redis, volumes, environment, networks and reverse-proxy configuration. Do not make paid model or payment calls without separate authorization.
+2. Inspect each live deployment's Compose path, service, running image, migration ledger, site namespace and configuration. Verify the standing baseline, send the rollback commands and obtain the owner's confirmation for this rollout.
+3. Update main and then L1, proceeding only after main passes its checks. Observe active requests without blocking traffic, cancelling work or waiting for zero activity. Update only the application service. Preserve PostgreSQL, Redis, volumes, environment, networks and reverse-proxy configuration. Do not make paid model or payment calls without separate authorization.
+
 4. On a failed station gate, stop subsequent stations and apply the recorded compatible fallback only when migration and routing-scope guards allow it. Do not restore older business data. Record exact outcomes, limits and immutable coordinates.
 
 Documentation-only closure commits must not move the runtime tag. The older release records below remain historical evidence, not current `.13` acceptance or rollback instructions.
@@ -349,8 +378,9 @@ of a fresh full performance run or complete production browser validation.
 
 Run this for each active production target before making any application change. Save the
 output in the release report, redacting secret values. Recheck active requests,
-long connections and unfinished batch jobs immediately before each site's update;
-wait for existing work to finish rather than forcing it to complete.
+long connections and unfinished batch jobs immediately before each site's update.
+Use these checks to understand load. Never block ingress, force cancellation or
+require zero active work.
 
 ```sh
 uname -m
@@ -373,28 +403,23 @@ OpenResty upstream, and migration state. Stop immediately if the installed
 application is newer than the approved release; this release must never
 downgrade it.
 
-## Backup gate
+## Rollback readiness before each release
 
-Before rollout, create timestamped backups for every active target outside
-the application volume. Verify non-empty files, readable archives and checksums;
-record whether any later production changes require a fresh backup:
+Check the standing `0.2.29-custom.5` baseline for both active sites. Verify the manifest, readable archives and PostgreSQL dumps, local image digest, saved service definitions and rollback scripts. Run `verify-only.sh` and review any Compose changes beyond the image reference. Check all intervening and proposed migrations and application settings for compatibility with the baseline.
 
-- PostgreSQL custom-format dump plus a restore/list verification;
-- `.env` and all Compose/1Panel definitions;
-- `/app/data` and every persistent directory or bind mount;
-- current image reference and immutable digest;
-- OpenResty configuration and relevant proxy/SSE settings.
+If verification fails or compatibility is uncertain, keep the live services and traffic unchanged. Report the issue to the owner. Never bypass script safeguards, switch to a historical checkpoint or generate a replacement automatically.
 
-Do not copy secrets into the report or repository. Do not delete/recreate
-PostgreSQL, Redis, application volumes, networks, or proxy configuration.
+Only when the owner requests a new baseline, create a separate private timestamped directory outside the application volume. Include each active site's immutable image reference, Compose/1Panel files, environment, persistent data, mount and runtime metadata, migration ledger, PostgreSQL custom dump, OpenResty configuration, checksums and manual rollback scripts. Verify the new files, dumps, scripts and local images before use. Keep secrets out of reports and the repository.
+
+### Historical backup evidence
 
 For `.6`, `/opt/sub2api-backups/v0.2.16-custom.6-20261015T093931Z` contains the
 three-site backups. PostgreSQL `pg_restore --list`, tar reads and SHA checks
 passed. Backup verification is not a claim of a live database restore drill.
 
-The current `.12` backup is `/opt/sub2api-backups/v0.2.16-custom.12-20261019T220600Z`;
+The historical `.12` backup was `/opt/sub2api-backups/v0.2.16-custom.12-20261019T220600Z`;
 all three dumps/archives/checksums and pg_restore lists were verified. This is not
-a live database restore drill. Verify only two new migrations,
+a live database restore drill. That release added two migrations,
 `9001_custom_api_key_route_policies.sql` and
 `9002_custom_api_key_model_policies.sql`, with every old row unchanged. Actual
 counts were main 324→326 and L1/COS 333→335. Do not use the historical `.7`
@@ -403,7 +428,7 @@ match `^9[0-9]{3}_custom_[a-z0-9][a-z0-9_-]*\.sql$`; published files remain immu
 
 ## Application-only deployment to active targets
 
-1. Complete read-only preflight, published-image acceptance and the fresh manual rollback checkpoint for each active target. Recheck the installed version, account/user/Key/WS slots, waits, unfinished batch jobs and Redis `image_task:*` tasks to understand current load. Read only a bounded status prefix, not base64 results. These are observations; do not wait for zero active work as a release gate.
+1. Complete read-only preflight, published-image acceptance, standing baseline verification and owner confirmation for this rollout. Recheck the installed version, account/user/Key/WS slots, waits, unfinished batch jobs and Redis `image_task:*` tasks to understand current load. Read only a bounded status prefix, not base64 results. These are observations; do not wait for zero active work as a release gate.
    Identify upstream callers with direct container-network access as well as public and direct domains. Keep every public and internal inference route available. Do not pause ingress, install a temporary 503 response or otherwise block production traffic. Preserve OpenResty and route configuration.
 2. Change only the Sub2API service image to the approved GHCR digest.
 3. Pull the digest and run `docker compose up -d --no-deps --pull never <application-service>`: `sub2api` for main, `api` for L1 (or the
@@ -437,10 +462,12 @@ snapshot, not a completed 30-minute or 24-hour observation window.
 
 ## Rollback
 
-Set the application image back to the recorded previous digest and recreate
-only Sub2API. Record any newly applied migration in the release report. An
+Use the standing `0.2.29-custom.5` recovery commands above for the affected site. Record any newly applied migration in the release report. An
 older binary must never be started after an unverified irreversible migration.
-The current `.12` rollback target is `.11`, digest
+
+### Historical rollback evidence
+
+The `.12` rollback target was `.11`, digest
 `sha256:022704b184874c61ecd50587252867ad109f943afa75eed2b670fd3409aa916d`.
 Keep 9001/9002 and all business data. The old binary ignores new Key model
 restrictions, so check the enabled count in `custom_api_key_model_policies`
@@ -451,8 +478,8 @@ production rollback was not triggered. Do not substitute an
 official or much older image and assume it understands the same roles, settings
 and batch states; that requires a separate compatibility review.
 
-The historical `.6` scope added no migration, `.7` added 9000, and current `.12`
-adds 9001/9002. For a compatible application rollback, do not
+The historical `.6` scope added no migration, `.7` added 9000, and `.12`
+added 9001/9002. For a compatible application rollback, do not
 restore an old database backup over new business data. If a future release
 crosses an unverified irreversible migration, stop and prepare a separately
 reviewed recovery plan; never run the old image against that database or restore
