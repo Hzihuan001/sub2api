@@ -70,187 +70,117 @@ func grokMediaContentStatusResponse(body string) *http.Response {
 	}
 }
 
-func TestForwardGrokMediaContentUsesUpstreamCredentialAndStreamsRange(t *testing.T) {
-	upstream := &grokMediaContentUpstreamStub{
-		responses: []*http.Response{grokMediaContentStatusResponse(`{"status":"completed"}`), {
-			StatusCode: http.StatusPartialContent,
-			Header: http.Header{
-				"Content-Type":   []string{"video/mp4"},
-				"Content-Length": []string{"13"},
-				"Content-Range":  []string{"bytes 0-12/100"},
-				"Accept-Ranges":  []string{"bytes"},
-				"Content-Disposition": []string{
-					`attachment; filename="task-1.mp4"`,
-				},
-			},
-			Body: io.NopCloser(strings.NewReader("video-payload")),
-		}},
-	}
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-	c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-1/content", map[string]string{
-		"Range": "bytes=0-12",
-	})
-
-	result, err := svc.ForwardGrokMedia(
-		context.Background(), c, grokMediaContentTestAccount(),
-		GrokMediaEndpointVideoContent, "task-1", nil, "",
-	)
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.Equal(t, http.StatusPartialContent, recorder.Code)
-	require.Equal(t, "video-payload", recorder.Body.String())
-	require.Len(t, upstream.requests, 2)
-	require.Equal(t, "https://relay.example/v1/videos/task-1", upstream.requests[0].URL.String())
-	require.Equal(t, "Bearer upstream-key", upstream.requests[0].Header.Get("Authorization"))
-	require.Equal(t, "https://relay.example/v1/videos/task-1/content", upstream.requests[1].URL.String())
-	require.Equal(t, "Bearer upstream-key", upstream.requests[1].Header.Get("Authorization"))
-	require.Equal(t, "bytes=0-12", upstream.requests[1].Header.Get("Range"))
-	require.Equal(t, "*/*", upstream.requests[1].Header.Get("Accept"))
-	require.Equal(t, "video/mp4", recorder.Header().Get("Content-Type"))
-	require.Equal(t, "13", recorder.Header().Get("Content-Length"))
-	require.Equal(t, "bytes 0-12/100", recorder.Header().Get("Content-Range"))
-	require.Equal(t, "bytes", recorder.Header().Get("Accept-Ranges"))
-	require.Equal(t, `attachment; filename="task-1.mp4"`, recorder.Header().Get("Content-Disposition"))
-	require.True(t, IsResponseCommitted(c))
+type unreadVideoBody struct {
+	reads  int
+	closed bool
 }
 
-func TestForwardGrokMediaContentStreamsFullResponseWithSafeDefaults(t *testing.T) {
-	upstream := &grokMediaContentUpstreamStub{
-		responses: []*http.Response{grokMediaContentStatusResponse(`{"status":"completed"}`), {
-			StatusCode:    http.StatusOK,
-			Header:        http.Header{"Set-Cookie": []string{"secret=upstream"}, "X-Upstream-Secret": []string{"hidden"}},
-			Body:          io.NopCloser(strings.NewReader("full-video")),
-			ContentLength: -1,
-		}},
-	}
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-	c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-1/content", nil)
-
-	_, err := svc.ForwardGrokMedia(
-		context.Background(), c, grokMediaContentTestAccount(),
-		GrokMediaEndpointVideoContent, "task-1", nil, "",
-	)
-
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, "full-video", recorder.Body.String())
-	require.Len(t, upstream.requests, 2)
-	require.Empty(t, upstream.requests[1].Header.Get("Range"))
-	require.Equal(t, "application/octet-stream", recorder.Header().Get("Content-Type"))
-	require.Empty(t, recorder.Header().Get("Content-Length"))
-	require.Empty(t, recorder.Header().Get("Set-Cookie"))
-	require.Empty(t, recorder.Header().Get("X-Upstream-Secret"))
-	require.True(t, IsResponseCommitted(c))
+func (b *unreadVideoBody) Read([]byte) (int, error) {
+	b.reads++
+	return 0, io.EOF
 }
 
-func TestForwardGrokMediaContentPreservesRangeNotSatisfiable(t *testing.T) {
-	upstream := &grokMediaContentUpstreamStub{
-		responses: []*http.Response{grokMediaContentStatusResponse(`{"status":"completed"}`), {
-			StatusCode: http.StatusRequestedRangeNotSatisfiable,
-			Header: http.Header{
-				"Content-Type":   []string{"text/plain"},
-				"Content-Length": []string{"11"},
-				"Content-Range":  []string{"bytes */100"},
-				"Accept-Ranges":  []string{"bytes"},
-			},
-			Body: io.NopCloser(strings.NewReader("bad-range!!")),
-		}},
-	}
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-	c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-1/content", map[string]string{
-		"Range": "bytes=500-600",
-	})
-
-	_, err := svc.ForwardGrokMedia(
-		context.Background(), c, grokMediaContentTestAccount(),
-		GrokMediaEndpointVideoContent, "task-1", nil, "",
-	)
-
-	require.NoError(t, err)
-	require.Equal(t, http.StatusRequestedRangeNotSatisfiable, recorder.Code)
-	require.Equal(t, "bad-range!!", recorder.Body.String())
-	require.Len(t, upstream.requests, 2)
-	require.Equal(t, "bytes=500-600", upstream.requests[1].Header.Get("Range"))
-	require.Equal(t, "bytes */100", recorder.Header().Get("Content-Range"))
-	require.Equal(t, "bytes", recorder.Header().Get("Accept-Ranges"))
-	require.True(t, IsResponseCommitted(c))
+func (b *unreadVideoBody) Close() error {
+	b.closed = true
+	return nil
 }
 
-func TestForwardGrokMediaContentFetchesValidatedSignedURLWithoutCredentials(t *testing.T) {
-	upstream := &grokMediaContentUpstreamStub{
-		responses: []*http.Response{
-			grokMediaContentStatusResponse(`{"status":"done","video":{"url":"https://vidgen.x.ai/signed-token/xai-video-task-1.mp4"}}`),
-			{
-				StatusCode: http.StatusPartialContent,
-				Header: http.Header{
-					"Content-Type":   []string{"video/mp4"},
-					"Content-Length": []string{"13"},
-					"Content-Range":  []string{"bytes 0-12/100"},
-				},
-				Body: io.NopCloser(strings.NewReader("video-payload")),
-			},
-		},
-	}
-	account := grokMediaContentTestAccount()
-	account.Credentials[credKeyHeaderOverrideEnabled] = true
-	account.Credentials[credKeyHeaderOverrides] = map[string]any{"user-agent": "private-agent"}
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-	c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-1/content", map[string]string{
-		"Range": "bytes=0-12",
-	})
-
-	_, err := svc.ForwardGrokMedia(
-		context.Background(), c, account,
-		GrokMediaEndpointVideoContent, "task-1", nil, "",
-	)
-
-	require.NoError(t, err)
-	require.Equal(t, http.StatusPartialContent, recorder.Code)
-	require.Equal(t, "video-payload", recorder.Body.String())
-	require.Len(t, upstream.requests, 2)
-	require.Equal(t, "https://relay.example/v1/videos/task-1", upstream.requests[0].URL.String())
-	require.Equal(t, "Bearer upstream-key", upstream.requests[0].Header.Get("Authorization"))
-	require.Equal(t, "private-agent", upstream.requests[0].Header.Get("User-Agent"))
-	require.True(t, HTTPUpstreamRedirectsDisabled(upstream.requests[0].Context()))
-	require.Equal(t, "https://vidgen.x.ai/signed-token/xai-video-task-1.mp4", upstream.requests[1].URL.String())
-	require.Empty(t, upstream.requests[1].Header.Get("Authorization"))
-	require.Empty(t, upstream.requests[1].Header.Get("User-Agent"))
-	require.Equal(t, "bytes=0-12", upstream.requests[1].Header.Get("Range"))
-	require.True(t, HTTPUpstreamRedirectsDisabled(upstream.requests[1].Context()))
-}
-
-func TestForwardGrokMediaContentFollowsAuthenticatedSub2APIRelay(t *testing.T) {
-	for _, statusURL := range []string{
-		`/v1/videos/task-1/content`,
-		`https://relay.example/v1/videos/task-1/content`,
-	} {
-		t.Run(statusURL, func(t *testing.T) {
-			upstream := &grokMediaContentUpstreamStub{
-				responses: []*http.Response{
-					grokMediaContentStatusResponse(`{"status":"completed","video":{"url":"` + statusURL + `"}}`),
-					{
-						StatusCode: http.StatusOK,
-						Header:     http.Header{"Content-Type": []string{"video/mp4"}},
-						Body:       io.NopCloser(strings.NewReader("video-payload")),
-					},
-				},
-			}
+func TestForwardGrokMediaContentRefusesBinaryWithoutReading(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusPartialContent, http.StatusRequestedRangeNotSatisfiable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			body := &unreadVideoBody{}
+			upstream := &grokMediaContentUpstreamStub{responses: []*http.Response{
+				grokMediaContentStatusResponse(`{"status":"completed"}`),
+				{StatusCode: status, Header: http.Header{"Content-Type": {"video/mp4"}}, Body: body},
+			}}
 			svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-			c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-1/content", nil)
-
-			_, err := svc.ForwardGrokMedia(
-				context.Background(), c, grokMediaContentTestAccount(),
-				GrokMediaEndpointVideoContent, "task-1", nil, "",
-			)
-
-			require.NoError(t, err)
-			require.Equal(t, http.StatusOK, recorder.Code)
-			require.Equal(t, "video-payload", recorder.Body.String())
+			c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/task-1/content", map[string]string{"Range": "bytes=0-12"})
+			result, err := svc.ForwardGrokMedia(t.Context(), c, grokMediaContentTestAccount(), GrokMediaEndpointVideoContent, "task-1", nil, "")
+			require.Error(t, err)
+			require.Nil(t, result)
+			require.Empty(t, w.Body.Bytes())
+			require.False(t, IsResponseCommitted(c))
+			require.True(t, body.closed)
+			require.Zero(t, body.reads)
 			require.Len(t, upstream.requests, 2)
-			require.Equal(t, "https://relay.example/v1/videos/task-1/content", upstream.requests[1].URL.String())
-			require.Equal(t, "Bearer upstream-key", upstream.requests[1].Header.Get("Authorization"))
+			require.True(t, HTTPUpstreamRedirectsDisabled(upstream.requests[1].Context()))
+			require.Empty(t, upstream.requests[1].Header.Get("Range"))
 		})
+	}
+}
+
+func TestForwardGrokMediaContentRedirectsSignedURLWithoutFetching(t *testing.T) {
+	for _, raw := range []string{"https://vidgen.x.ai/signed-token/xai-video-task-1.mp4", "https://vod.llmroute.cc/v/v1.abc.X_Y-z.mp4?d=1&x=a%2Bb", "https://vod.moshu.cloud/v/v1.b.mp4"} {
+		upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"status":"done","video":{"duration":8,"url":"` + raw + `"}}`)}
+		svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+		c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/task-1/content", nil)
+		result, err := svc.ForwardGrokMedia(t.Context(), c, grokMediaContentTestAccount(), GrokMediaEndpointVideoContent, "task-1", nil, "")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusTemporaryRedirect, w.Code)
+		require.Equal(t, strings.Replace(raw, "vod.llmroute.cc", "vod.moshu.cloud", 1), w.Header().Get("Location"))
+		require.Empty(t, w.Body.Bytes())
+		require.Len(t, upstream.requests, 1)
+		require.Equal(t, "https://relay.example/v1/videos/task-1", upstream.request.URL.String())
+		require.True(t, HTTPUpstreamRedirectsDisabled(upstream.request.Context()))
+		require.Equal(t, 1, result.VideoCount)
+		require.Equal(t, 8, result.VideoDurationSeconds)
+	}
+}
+
+func TestForwardGrokMediaContentUsesAuthenticatedRelayForRedirectOnly(t *testing.T) {
+	for _, raw := range []string{"/v1/videos/task-1/content", "https://relay.example/v1/videos/task-1/content", "/v1/videos/generations/task-1/content", "/videos/edits/task-1/content", "/videos/extensions/task-1/content"} {
+		body := &unreadVideoBody{}
+		upstream := &grokMediaContentUpstreamStub{responses: []*http.Response{
+			grokMediaContentStatusResponse(`{"status":"done","video":{"url":"` + raw + `"}}`),
+			{StatusCode: http.StatusSeeOther, Header: http.Header{"Location": {"https://vod.llmroute.cc/v/v1.x.mp4?sig=s%2Fz"}}, Body: body},
+		}}
+		svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+		c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/generations/task-1/content", nil)
+		result, err := svc.ForwardGrokMedia(t.Context(), c, grokMediaContentTestAccount(), GrokMediaEndpointVideoContent, "task-1", nil, "")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusTemporaryRedirect, w.Code)
+		require.Equal(t, "https://vod.moshu.cloud/v/v1.x.mp4?sig=s%2Fz", w.Header().Get("Location"))
+		require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+		require.Equal(t, "no-referrer", w.Header().Get("Referrer-Policy"))
+		require.Empty(t, w.Body.Bytes())
+		require.True(t, body.closed)
+		require.Zero(t, body.reads)
+		require.Len(t, upstream.requests, 2)
+		require.True(t, HTTPUpstreamRedirectsDisabled(upstream.requests[1].Context()))
+		require.Equal(t, "https://relay.example/v1/videos/task-1/content", upstream.requests[1].URL.String())
+		require.Equal(t, "Bearer upstream-key", upstream.requests[1].Header.Get("Authorization"))
+		require.Equal(t, 1, result.VideoCount)
+	}
+}
+
+func TestForwardGrokVideoStatusUsesPublicEdgeURL(t *testing.T) {
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(`{"status":"done","video":{"duration":8,"url":"https://vod.llmroute.cc/v/v1.abc.X_Y-z.mp4?x=1&k=2"}}`)}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+	c, w := grokMediaContentTestContext(http.MethodGet, "/v1/videos/task-1", nil)
+	result, err := svc.ForwardGrokMedia(t.Context(), c, grokMediaContentTestAccount(), GrokMediaEndpointVideoStatus, "task-1", nil, "")
+	require.NoError(t, err)
+	require.Equal(t, "https://vod.moshu.cloud/v/v1.abc.X_Y-z.mp4?x=1&k=2", gjson.GetBytes(w.Body.Bytes(), "video.url").String())
+	require.True(t, HTTPUpstreamRedirectsDisabled(upstream.request.Context()))
+	require.Equal(t, 1, result.VideoCount)
+}
+
+func TestGrokVideoAdminPreviewDoesNotDownload(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusFound} {
+		body := &unreadVideoBody{}
+		upstream := &grokMediaContentUpstreamStub{response: &http.Response{StatusCode: status, Header: http.Header{"Location": {"https://vod.llmroute.cc/v/test.mp4"}}, Body: body}}
+		svc := &AccountTestService{cfg: &config.Config{}, httpUpstream: upstream}
+		c, w := grokMediaContentTestContext(http.MethodPost, "/api/v1/admin/accounts/9/test", nil)
+		err := svc.emitGrokVideoResult(c, t.Context(), grokMediaContentTestAccount(), "test-token", "task-1", []byte("{}"))
+		if status == http.StatusFound {
+			require.NoError(t, err)
+			require.Contains(t, w.Body.String(), "https://vod.moshu.cloud/v/test.mp4")
+		} else {
+			require.Error(t, err)
+		}
+		require.True(t, HTTPUpstreamRedirectsDisabled(upstream.request.Context()))
+		require.True(t, body.closed)
+		require.Zero(t, body.reads)
+		require.NotContains(t, w.Body.String(), "base64")
 	}
 }
 

@@ -42,6 +42,17 @@ func TestSeedanceNativeForwarding(t *testing.T) {
 	}
 }
 
+func TestSeedanceNativeResponseRewritesVideoOriginOnly(t *testing.T) {
+	body := `{"id":"task-1","status":"succeeded","content":{"video_url":"https://vod.llmroute.cc/v/v1.payload.mp4?expires=123"},"download_url":"https://other.example/video.mp4"}`
+	upstream := &grokMediaContentUpstreamStub{response: grokMediaContentStatusResponse(body)}
+	svc := &OpenAIGatewayService{httpUpstream: upstream}
+	c, w := grokMediaContentTestContext(http.MethodGet, "/api/v3/contents/generations/tasks/task-1", nil)
+	_, err := svc.ForwardSeedance(context.Background(), c, seedanceTestAccount(), SeedanceEndpointStatus, "seedance:task-1", nil)
+	require.NoError(t, err)
+	require.Equal(t, "https://vod.moshu.cloud/v/v1.payload.mp4?expires=123", gjson.Get(w.Body.String(), "content.video_url").String())
+	require.Equal(t, "https://other.example/video.mp4", gjson.Get(w.Body.String(), "download_url").String())
+}
+
 func TestSeedanceStatusAndDelete(t *testing.T) {
 	for _, status := range []string{"queued", "running", "failed", "cancelled", "expired", "succeeded"} {
 		t.Run(status, func(t *testing.T) {

@@ -1813,7 +1813,7 @@ func (s *AccountTestService) testGrokVideoGeneration(c *gin.Context, ctx context
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(payloadBytes))
+	req, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), http.MethodPost, apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create Grok video request")
 	}
@@ -1826,7 +1826,7 @@ func (s *AccountTestService) testGrokVideoGeneration(c *gin.Context, ctx context
 	defer func() { _ = resp.Body.Close() }()
 	s.observeGrokTestResponse(ctx, account, resp)
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readVideoTaskJSON(resp, s.cfg)
 	if err != nil {
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to read Grok video response: %s", err.Error()))
 	}
@@ -1855,7 +1855,7 @@ func (s *AccountTestService) testGrokVideoGeneration(c *gin.Context, ctx context
 		if ctx.Err() != nil {
 			return s.sendErrorAndEnd(c, "Grok video poll canceled")
 		}
-		statusReq, err := http.NewRequestWithContext(ctx, http.MethodGet, statusURL, nil)
+		statusReq, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), http.MethodGet, statusURL, nil)
 		if err != nil {
 			return s.sendErrorAndEnd(c, "Failed to create Grok video status request")
 		}
@@ -1864,8 +1864,11 @@ func (s *AccountTestService) testGrokVideoGeneration(c *gin.Context, ctx context
 		if err != nil {
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Grok video status failed: %s", err.Error()))
 		}
-		statusBody, _ := io.ReadAll(statusResp.Body)
+		statusBody, readErr := readVideoTaskJSON(statusResp, s.cfg)
 		_ = statusResp.Body.Close()
+		if readErr != nil {
+			return s.sendErrorAndEnd(c, "Failed to read Grok video status")
+		}
 		if statusResp.StatusCode != http.StatusOK && statusResp.StatusCode != http.StatusAccepted {
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Grok video status returned %d: %s", statusResp.StatusCode, string(statusBody)))
 		}
@@ -1891,7 +1894,7 @@ func (s *AccountTestService) testGrokVideoGeneration(c *gin.Context, ctx context
 	return s.sendErrorAndEnd(c, "Grok video still processing after 60s (request_id="+requestID+")")
 }
 
-// emitGrokVideoResult surfaces a playable video URL or downloads /content as data URL.
+// The admin preview follows the same redirect-only contract as the public API.
 func (s *AccountTestService) emitGrokVideoResult(c *gin.Context, ctx context.Context, account *Account, authToken, requestID string, statusBody []byte) error {
 	videoURL := firstNonEmpty(
 		strings.TrimSpace(gjson.GetBytes(statusBody, "video.url").String()),
@@ -1899,51 +1902,29 @@ func (s *AccountTestService) emitGrokVideoResult(c *gin.Context, ctx context.Con
 		strings.TrimSpace(gjson.GetBytes(statusBody, "video_url").String()),
 		strings.TrimSpace(gjson.GetBytes(statusBody, "download_url").String()),
 	)
-	if videoURL != "" && (strings.HasPrefix(videoURL, "http://") || strings.HasPrefix(videoURL, "https://") || strings.HasPrefix(videoURL, "data:")) {
-		s.sendEvent(c, TestEvent{Type: "content", Text: "video ready: " + videoURL + "\n"})
-		s.sendEvent(c, TestEvent{Type: "video", VideoURL: videoURL, MimeType: "video/mp4"})
-		s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
-		return nil
-	}
-
-	// Fetch binary content via official /videos/{id}/content (Bearer-authenticated).
-	contentURL, err := buildGrokMediaURL(account, s.cfg, GrokMediaEndpointVideoContent, requestID)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid Grok video content URL: %s", err.Error()))
-	}
-	s.sendEvent(c, TestEvent{Type: "status", Text: "Downloading video content for preview..."})
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, contentURL, nil)
-	if err != nil {
-		return s.sendErrorAndEnd(c, "Failed to create Grok video content request")
-	}
-	s.applyGrokTestRequestHeaders(req, account, authToken, "video/*, application/octet-stream, */*")
-	resp, err := s.httpUpstream.Do(req, s.grokTestProxyURL(account), account.ID, account.Concurrency)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Grok video content download failed: %s", err.Error()))
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20)) // 64 MiB cap for admin preview
-	if resp.StatusCode != http.StatusOK {
-		// Fall back to status URL when binary content is unavailable.
-		if videoURL != "" {
-			s.sendEvent(c, TestEvent{Type: "content", Text: "video completed; content download unavailable, reported url=" + videoURL + "\n"})
-			s.sendEvent(c, TestEvent{Type: "video", VideoURL: videoURL, MimeType: "video/mp4"})
-			s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
-			return nil
+	if strings.HasPrefix(videoURL, "https://") && !isGrokMediaVideoContentURL(videoURL, requestID) {
+		videoURL = rewritePublicVideoURL(videoURL)
+	} else {
+		target, err := buildGrokMediaURL(account, s.cfg, GrokMediaEndpointVideoContent, requestID)
+		if err != nil {
+			return s.sendErrorAndEnd(c, "Invalid Grok video content URL")
 		}
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Grok video content returned %d: %s", resp.StatusCode, truncateString(string(body), 300)))
+		req, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), http.MethodGet, target, nil)
+		if err != nil {
+			return s.sendErrorAndEnd(c, "Failed to create Grok video content request")
+		}
+		s.applyGrokTestRequestHeaders(req, account, authToken, "*/*")
+		resp, err := s.httpUpstream.Do(req, s.grokTestProxyURL(account), account.ID, account.Concurrency)
+		if err != nil {
+			return s.sendErrorAndEnd(c, "Grok video content lookup failed")
+		}
+		defer func() { _ = resp.Body.Close() }()
+		videoURL, err = grokVideoRedirectLocation(resp)
+		if err != nil {
+			return s.sendErrorAndEnd(c, "Grok video completed without a supported download link")
+		}
 	}
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" || strings.HasPrefix(ct, "application/octet-stream") {
-		ct = "video/mp4"
-	}
-	// Keep only type/subtype for data URL.
-	if i := strings.Index(ct, ";"); i >= 0 {
-		ct = strings.TrimSpace(ct[:i])
-	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(body)
-	s.sendEvent(c, TestEvent{Type: "content", Text: fmt.Sprintf("video content downloaded: content-type=%s bytes=%d\n", ct, len(body))})
-	s.sendEvent(c, TestEvent{Type: "video", VideoURL: dataURL, MimeType: ct})
+	s.sendEvent(c, TestEvent{Type: "video", VideoURL: videoURL, MimeType: "video/mp4"})
 	s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
 	return nil
 }

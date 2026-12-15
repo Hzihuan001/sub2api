@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -210,7 +209,7 @@ func (s *OpenAIGatewayService) ForwardSeedance(ctx context.Context, c *gin.Conte
 		return nil, fmt.Errorf("seedance account missing api_key")
 	}
 	started := time.Now()
-	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), method, target, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +227,7 @@ func (s *OpenAIGatewayService) ForwardSeedance(ctx context.Context, c *gin.Conte
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	responseBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
+	responseBody, err := readVideoTaskJSON(resp, s.cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +252,7 @@ func (s *OpenAIGatewayService) ForwardSeedance(ctx context.Context, c *gin.Conte
 			result.Usage.OutputTokens = max(0, int(gjson.GetBytes(responseBody, "usage.completion_tokens").Int()))
 		}
 	}
-	writeGrokMediaResponse(c, resp, responseBody, s.responseHeaderFilter)
+	writeGrokMediaResponse(c, resp, rewritePublicVideoURLs(responseBody), s.responseHeaderFilter)
 	return result, nil
 }
 
@@ -293,11 +292,7 @@ func (s *OpenAIGatewayService) forwardSeedanceVideo(ctx context.Context, c *gin.
 		return nil, fmt.Errorf("seedance account missing api_key")
 	}
 	started := time.Now()
-	requestCtx := ctx
-	if endpoint == SeedanceVideoEndpointContent {
-		requestCtx = WithHTTPUpstreamRedirectsDisabled(ctx)
-	}
-	req, err := http.NewRequestWithContext(requestCtx, method, target, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(WithHTTPUpstreamRedirectsDisabled(ctx), method, target, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -322,28 +317,12 @@ func (s *OpenAIGatewayService) forwardSeedanceVideo(ctx context.Context, c *gin.
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if endpoint == SeedanceVideoEndpointContent && resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		location := strings.TrimSpace(resp.Header.Get("Location"))
-		if location == "" {
-			return nil, fmt.Errorf("seedance video content upstream redirect missing location")
+	if endpoint == SeedanceVideoEndpointContent && resp.StatusCode < 400 {
+		location, redirectErr := videoRedirectLocation(resp)
+		if redirectErr != nil {
+			return nil, redirectErr
 		}
-		if s.responseHeaderFilter != nil {
-			responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
-		} else {
-			for _, name := range []string{"Location", "Cache-Control", "Content-Type", "Content-Length", "Retry-After"} {
-				if value := resp.Header.Get(name); value != "" {
-					c.Header(name, value)
-				}
-			}
-		}
-		// Location is the contract of the content endpoint. Keep it even when
-		// the general response-header filter is configured conservatively.
-		c.Header("Location", location)
-		c.Status(resp.StatusCode)
-		// There is intentionally no response body. Force Gin to commit the
-		// redirect status instead of letting the recorder/server default to 200.
-		c.Writer.WriteHeaderNow()
-		MarkResponseCommitted(c)
+		writeVideoRedirect(c, resp.StatusCode, location)
 		return &OpenAIForwardResult{
 			Model:                model,
 			BillingModel:         model,
@@ -353,25 +332,16 @@ func (s *OpenAIGatewayService) forwardSeedanceVideo(ctx context.Context, c *gin.
 			VideoResolution:      videoResolution,
 			VideoDurationSeconds: videoDurationSeconds,
 			Duration:             time.Since(started),
-			ResponseHeaders:      resp.Header.Clone(),
+			ResponseHeaders:      c.Writer.Header().Clone(),
 		}, nil
 	}
-	// A successful content response must be a redirect. Refuse a 200 MP4
-	// response before reading its body so a misbehaving upstream can never make
-	// the gateway buffer or relay the video bytes.
-	if endpoint == SeedanceVideoEndpointContent && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil, fmt.Errorf("seedance video content upstream returned video bytes instead of a redirect")
-	}
-	responseBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
+	responseBody, err := readVideoTaskJSON(resp, s.cfg)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode >= 300 {
 		writeGrokMediaResponse(c, resp, responseBody, s.responseHeaderFilter)
 		return nil, fmt.Errorf("seedance video upstream status %d", resp.StatusCode)
-	}
-	if endpoint == SeedanceVideoEndpointContent {
-		return nil, fmt.Errorf("seedance video content upstream did not return a redirect")
 	}
 	result := &OpenAIForwardResult{
 		Model:                model,
@@ -396,14 +366,7 @@ func (s *OpenAIGatewayService) forwardSeedanceVideo(ctx context.Context, c *gin.
 		result.UpstreamModel = strings.TrimSpace(gjson.GetBytes(responseBody, "model").String())
 		status := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "status").String()))
 		completed := status == "completed" || status == "succeeded"
-		videoURL := strings.TrimSpace(gjson.GetBytes(responseBody, "url").String())
-		if videoURL == "" {
-			videoURL = strings.TrimSpace(gjson.GetBytes(responseBody, "video_url").String())
-		}
-		if videoURL == "" {
-			videoURL = strings.TrimSpace(gjson.GetBytes(responseBody, "download_url").String())
-		}
-		if completed && videoURL != "" {
+		if completed && videoResultURL(responseBody, false) != "" {
 			result.VideoCount = 1
 			result.VideoResolution = "720p"
 			if duration := gjson.GetBytes(responseBody, "duration"); duration.Exists() && duration.Type == gjson.Number {
@@ -411,6 +374,6 @@ func (s *OpenAIGatewayService) forwardSeedanceVideo(ctx context.Context, c *gin.
 			}
 		}
 	}
-	writeGrokMediaResponse(c, resp, responseBody, s.responseHeaderFilter)
+	writeGrokMediaResponse(c, resp, rewritePublicVideoURLs(responseBody), s.responseHeaderFilter)
 	return result, nil
 }
