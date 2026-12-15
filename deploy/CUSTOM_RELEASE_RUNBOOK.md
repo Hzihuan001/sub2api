@@ -18,11 +18,11 @@ After the checkpoint and rollback commands have been verified, stop before any p
 
 Send the owner the checkpoint path, current version/digest and exact command for each site before rollout. The rollback command must target only the application container and retain live PostgreSQL, Redis, application data, environment, volumes and routes. A normal application rollback recreates the container and may take a short time to pass health checks. Database dumps are for disaster recovery and are not part of ordinary app rollback. Review every migration for compatibility with the previous application version before rollout; never restore an old database over newer business data as an application rollback.
 
-The current main/L1 checkpoint and commands are in the [2026-12-13 release and incident record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM2_20261213.md). This current checkpoint is usable for the next change only while production remains on its recorded baseline.
+The [2026-12-15 video delivery candidate record](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM6_20261215.md) contains the verified main and L1 checkpoint for restoring `0.2.29-custom.5`. Recheck the baseline and image before deployment. Earlier snapshots below refer to their own historical versions.
 
 For current VPS disk usage and separate accounting for backups, Docker and live data, see the [2026-11-20 storage audit](../docs/CUSTOM_VPS_STORAGE_20261120.md). Treat release dumps and archives as recovery data; check restore coverage and verify an off-host copy before pruning old restore points.
 
-## Current production versions (2026-12-14)
+## Previous production versions (2026-12-14)
 
 Main and L1 now run `0.2.29-custom.4` from commit `049d3303639a020203653b0356b284fd9aecc3e8` using the immutable image `ghcr.io/hzihuan001/sub2api@sha256:926174f9302c5123713c5dba03acb7f3feb9626a7860815871ea8baaf071f71e` and runtime tag `custom-0.2.29.4`. The image was built on the validated production Docker host because GitHub Actions is disabled for this repository, pushed to GHCR, pulled back by digest and verified. Main was recreated at `2026-12-14T10:35:41Z`, followed by L1 at `2026-12-14T10:37:57Z`. Both application containers are healthy with zero restarts. PostgreSQL, Redis, volumes, networks and OpenResty were not recreated. COS remains stopped and inference ingress stayed enabled throughout.
 
@@ -46,7 +46,7 @@ The former L1 alias `api.moshu.cloud` is no longer served. The primary L1 domain
 
 Main and L1 now run `0.2.29-custom.5` from commit `c2791a94967bc252b811dad37e289d3b493bd0e3` using the immutable image `ghcr.io/hzihuan001/sub2api@sha256:f5aa8346c05fc3766062690f1cfd67373f0900efd12bb624444a6d0cdc748d94` and runtime tag `custom-0.2.29.5`. The video platform now synchronizes OpenAI-compatible upstream model catalogs through `/v1/models` and serves video-group model lists with the OpenAI schema. Native Ark protocols remain outside this synchronization path until provider-specific adapters are implemented.
 
-The owner explicitly authorized this rollout with the already verified rollback baseline, so no new checkpoint was created. The baseline remains `/opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z`. Use the following application-only rollback commands if required.
+The owner authorized the .5 rollout with the earlier .3 checkpoint. The commands below restore .3 and are historical. To restore .5 for the next rollout, use the [new .5 checkpoint](../docs/CUSTOM_RELEASE_0_2_29_CUSTOM6_20261215.md).
 
 ```bash
 bash /opt/sub2api-backups/rollback-baseline-0.2.29-custom.3-to-custom.4-20261214T102039Z/rollback/verify-only.sh
